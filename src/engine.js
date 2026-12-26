@@ -69,6 +69,7 @@ window.InkIron = window.InkIron || {};
       this.supplyDrops = [];
       this.smokeZones = [];
       this.mortarStrikes = [];
+      this.bombers = [];
       this.decor = [];
       this.shake = 0;
       this.supplyTimer = 75;
@@ -326,6 +327,8 @@ window.InkIron = window.InkIron || {};
         ultCharge: 20,
         buffTimer: 0,
         slowTimer: 0,
+        up: { w: 0, a: 0, b: 0 },
+        callCds: { medics: 0, bomber: 0, tank: 0, donate: 0 },
         alive: true,
         respawnTimer: 0,
         animTime: 0,
@@ -343,13 +346,14 @@ window.InkIron = window.InkIron || {};
       };
     }
 
-    getStructureCost(typeId, cmd, isUpgrade = false) {
+    getStructureCost(typeId, cmd, targetLevel = 1) {
       const def = ns.STRUCTURES[typeId];
       const fac = cmd.faction || ns.FACTIONS.star;
-      let base = isUpgrade ? def.upgradeCost : def.cost;
-      if (typeId === "generator" && !isUpgrade) {
-        base = Math.round(base * fac.stats.genCostMult);
-      }
+      if (targetLevel === 3) return def.lv3Cost;
+      if (targetLevel === 2 || targetLevel === true) return def.upgradeCost;
+      let base = def.cost;
+      if (typeId === "generator") base = Math.round(base * fac.stats.genCostMult);
+      else if (typeId === "factory") base = Math.round(base * (fac.stats.factoryCostMult || 1));
       return base;
     }
 
@@ -416,20 +420,93 @@ window.InkIron = window.InkIron || {};
 
     upgradePad(pad, cmd) {
       const st = pad && pad.structure;
-      if (!st || !cmd || st.team !== cmd.team || !st.built || st.level >= 2) return false;
-      const cost = this.getStructureCost(st.type, cmd, true);
+      if (!st || !cmd || st.team !== cmd.team || !st.built || st.level >= 3) return false;
+      const nextLv = st.level + 1;
+      const cost = this.getStructureCost(st.type, cmd, nextLv);
       if (cmd.bolts < cost) return false;
       const def = ns.STRUCTURES[st.type];
       const fac = st.faction || cmd.faction;
       cmd.bolts -= cost;
-      st.level = 2;
-      const newMax = Math.round(def.lv2Hp * fac.stats.structHpMult);
+      st.level = nextLv;
+      const hpKey = nextLv === 3 ? "lv3Hp" : "lv2Hp";
+      const newMax = Math.round(def[hpKey] * fac.stats.structHpMult);
       st.hp += (newMax - st.maxHp);
       st.maxHp = newMax;
       if (cmd.playerId === this.localPlayerId) ns.Audio.playBuild();
       this._spawnPuff(pad.x, pad.y, 14, "#ffd24c");
-      this._addPopText(pad.x, pad.y - 30, "¡NIVEL 2!", "#ffd24c");
+      this._addPopText(pad.x, pad.y - 30, `¡NIVEL ${nextLv}!`, "#ffd24c");
       return true;
+    }
+
+    buyUpgrade(cmd, stat) {
+      const def = ns.SHOP.upgrades[stat];
+      if (!cmd || !def) return false;
+      const k = stat[0];
+      const cur = cmd.up[k] || 0;
+      if (cur >= def.maxLv) return false;
+      const cost = def.costs[cur];
+      if (cmd.bolts < cost) return false;
+      cmd.bolts -= cost;
+      cmd.up[k] = cur + 1;
+      if (stat === "armor") {
+        cmd.maxHp += 75;
+        cmd.hp = Math.min(cmd.maxHp, cmd.hp + 95);
+      } else if (stat === "boots") {
+        cmd.speed = Math.round(cmd.faction.stats.cmdSpeed * (1 + 0.1 * cmd.up.b));
+      }
+      if (cmd.playerId === this.localPlayerId) ns.Audio.playBuild();
+      this._addPopText(cmd.x, cmd.y - 34, `¡${def.name.toUpperCase()} NV${cur + 1}!`, "#ffd24c");
+      return true;
+    }
+
+    buyCall(cmd, callId, tx, ty) {
+      const def = ns.SHOP.calls[callId];
+      if (!cmd || !def || !cmd.alive) return false;
+      if ((cmd.callCds[callId] || 0) > 0 || cmd.bolts < def.cost) return false;
+      if (callId === "donate") {
+        const mates = this.commanders.filter(c => c.team === cmd.team && c.playerId !== cmd.playerId);
+        const recip = mates.find(c => !c.isBot) || mates[0];
+        if (!recip) return false;
+        cmd.bolts -= def.cost;
+        cmd.callCds[callId] = def.cd;
+        recip.bolts += def.cost;
+        this._addPopText(recip.x, recip.y - 30, `+${def.cost}⚙`, "#ffd24c");
+        this.onNews(`🤝 ${cmd.name} envió ${def.cost} Bonos a ${recip.name}.`);
+        return true;
+      }
+      cmd.bolts -= def.cost;
+      cmd.callCds[callId] = def.cd;
+      if (callId === "medics") {
+        for (let i = 0; i < 3; i++) {
+          const ang = (Math.PI * 2 * i) / 3;
+          this._spawnSoldier(cmd.team, cmd.faction, clamp(cmd.x + Math.cos(ang) * 44, 80, this.worldW - 80), clamp(cmd.y + Math.sin(ang) * 44, 80, this.worldH - 80), "medic", null, true);
+        }
+        this._addPopText(cmd.x, cmd.y - 34, "¡PELOTÓN MÉDICO!", "#4ade80");
+        ns.Audio.playCapture();
+      } else if (callId === "bomber") {
+        const bx = tx != null ? tx : cmd.x + Math.cos(cmd.angle) * 260;
+        const by = ty != null ? ty : cmd.y + Math.sin(cmd.angle) * 260;
+        this._launchBomberRun(cmd.team, bx, by, 6);
+        this.onNews(`✈️ ¡${cmd.name} pidió PASADA DE BOMBARDEROS!`);
+      } else if (callId === "tank") {
+        this._spawnTank(cmd.team, cmd.faction, clamp(cmd.x + (cmd.team === "ally" ? 48 : -48), 90, this.worldW - 90), cmd.y, 2, null);
+        this._addPopText(cmd.x, cmd.y - 34, "¡TANQUE EXPRESS!", "#ffd24c");
+        ns.Audio.playBuild();
+      }
+      return true;
+    }
+
+    _launchBomberRun(team, tx, ty, bombCount = 6) {
+      const dirX = team === "ally" ? 1 : -1;
+      const startX = clamp(tx - dirX * 460, 20, this.worldW - 20);
+      this.bombers.push({ team, x: startX, y: ty, vx: dirX * 520, vy: 0, angle: dirX > 0 ? 0 : Math.PI, life: 2.4 });
+      for (let i = 0; i < bombCount; i++) {
+        const ox = (i - (bombCount - 1) / 2) * 68 * dirX;
+        const oy = (Math.random() - 0.5) * 75;
+        const dly = 0.65 + i * 0.2;
+        this.mortarStrikes.push({ team, x: clamp(tx + ox, 60, this.worldW - 60), y: clamp(ty + oy, 60, this.worldH - 60), delay: dly, maxDelay: dly, radius: 82, dmg: 165 });
+      }
+      ns.Audio.playSiren();
     }
 
     repairPad(pad, cmd) {
@@ -568,21 +645,8 @@ window.InkIron = window.InkIron || {};
         this._addPopText(tx, ty - 35, "¡PARACAIDISTAS!", this.getTeamLightColor(cmd.team));
         if (cmd.playerId === this.localPlayerId) ns.Audio.playCapture();
       } else if (fac.id === "iron") {
-        for (let i = 0; i < 7; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const r = i === 0 ? 0 : 35 + Math.random() * 115;
-          this.mortarStrikes.push({
-            team: cmd.team,
-            x: clamp(tx + Math.cos(ang) * r, 60, this.worldW - 60),
-            y: clamp(ty + Math.sin(ang) * r, 60, this.worldH - 60),
-            delay: 0.55 + i * 0.22,
-            maxDelay: 0.55 + i * 0.22,
-            radius: 78,
-            dmg: 145
-          });
-        }
-        this._addPopText(tx, ty - 35, "¡MORTERO PESADO!", "#f87171");
-        if (cmd.playerId === this.localPlayerId) ns.Audio.playSiren();
+        this._launchBomberRun(cmd.team, tx, ty, 7);
+        this._addPopText(tx, ty - 35, "¡ALFOMBRA AÉREA!", "#f87171");
       } else if (fac.id === "winter") {
         cmd.buffTimer = 8.5;
         for (const u of this.units) {
@@ -636,6 +700,8 @@ window.InkIron = window.InkIron || {};
     _spawnSoldier(team, faction, x, y, role = "rifle", sourcePadId = null, dropChute = false) {
       const isBazooka = role === "bazooka";
       const isElite = role === "elite";
+      const isMedic = role === "medic";
+      const hp = isElite ? 140 : isMedic ? 115 : isBazooka ? 108 : 92;
       const unit = {
         id: this._id(),
         kind: "infantry",
@@ -644,29 +710,20 @@ window.InkIron = window.InkIron || {};
         faction: faction || ns.FACTIONS.star,
         factionId: (faction || ns.FACTIONS.star).id,
         sourcePadId,
-        x,
-        y,
-        vx: 0,
-        vy: 0,
+        x, y, vx: 0, vy: 0,
         angle: team === "ally" ? 0 : Math.PI,
         radius: 13,
-        hp: isElite ? 140 : isBazooka ? 108 : 92,
-        maxHp: isElite ? 140 : isBazooka ? 108 : 92,
-        speed: isElite ? 112 : 95,
-        range: isBazooka ? 255 : 215,
-        fireRate: isBazooka ? 1.75 : isElite ? 0.42 : 0.68,
+        hp, maxHp: hp,
+        speed: (isElite || isMedic) ? 112 : 95,
+        range: isBazooka ? 255 : 210,
+        fireRate: isBazooka ? 1.75 : isElite ? 0.42 : 0.72,
         fireCd: Math.random() * 0.3,
-        dmg: isBazooka ? 44 : isElite ? 15 : 11,
+        dmg: isBazooka ? 44 : isElite ? 15 : isMedic ? 9 : 11,
         antiArmor: isBazooka,
         alive: true,
         chuteTimer: dropChute ? 1.0 : 0,
-        buffTimer: 0,
-        slowTimer: 0,
-        rallyTimer: 0,
-        rallyX: 0,
-        rallyY: 0,
-        animTime: Math.random() * 10,
-        hitFlash: 0
+        buffTimer: 0, slowTimer: 0, rallyTimer: 0, rallyX: 0, rallyY: 0,
+        animTime: Math.random() * 10, hitFlash: 0
       };
       this.units.push(unit);
       return unit;
@@ -675,7 +732,9 @@ window.InkIron = window.InkIron || {};
     _spawnTank(team, faction, x, y, level = 1, sourcePadId = null) {
       const fac = faction || ns.FACTIONS.star;
       const tDef = ns.TANKS[fac.stats.tankType];
-      const heavyMult = level >= 2 ? 1.42 : 1.0;
+      const hm = level >= 3 ? 1.95 : level === 2 ? 1.42 : 1.0;
+      const dm = level >= 3 ? 1.55 : level === 2 ? 1.28 : 1.0;
+      const radAdd = level >= 3 ? 7 : level === 2 ? 3 : 0;
       const tank = {
         id: this._id(),
         kind: "tank",
@@ -685,33 +744,23 @@ window.InkIron = window.InkIron || {};
         faction: fac,
         factionId: fac.id,
         sourcePadId,
-        x,
-        y,
-        vx: 0,
-        vy: 0,
+        x, y, vx: 0, vy: 0,
         angle: team === "ally" ? 0 : Math.PI,
         turretAngle: team === "ally" ? 0 : Math.PI,
-        radius: tDef.radius + (level >= 2 ? 3 : 0),
-        hp: Math.round(tDef.hp * heavyMult),
-        maxHp: Math.round(tDef.hp * heavyMult),
-        speed: tDef.speed,
-        range: tDef.range,
+        radius: tDef.radius + radAdd,
+        hp: Math.round(tDef.hp * hm),
+        maxHp: Math.round(tDef.hp * hm),
+        speed: tDef.speed * (level >= 3 ? 0.9 : 1),
+        range: tDef.range + (level >= 3 ? 30 : 0),
         fireRate: tDef.fireRate,
         fireCd: 0.4,
-        dmg: Math.round(tDef.dmg * (level >= 2 ? 1.28 : 1.0)),
-        splash: tDef.splash,
+        dmg: Math.round(tDef.dmg * dm),
+        splash: tDef.splash + (level >= 3 ? 14 : 0),
         burst: tDef.burst || 1,
         healAura: tDef.healAura || 0,
-        antiArmor: true,
-        alive: true,
-        buffTimer: 0,
-        slowTimer: 0,
-        rallyTimer: 0,
-        rallyX: 0,
-        rallyY: 0,
-        animTime: Math.random() * 10,
-        hitFlash: 0,
-        recoil: 0
+        antiArmor: true, alive: true,
+        buffTimer: 0, slowTimer: 0, rallyTimer: 0, rallyX: 0, rallyY: 0,
+        animTime: Math.random() * 10, hitFlash: 0, recoil: 0
       };
       this.units.push(tank);
       if (team === this.getLocalTeam()) this.stats.tanksSpawned++;
@@ -972,10 +1021,9 @@ window.InkIron = window.InkIron || {};
           if (st && st.built && st.team === team && st.type === "generator") {
             genCount++;
             const def = ns.STRUCTURES.generator;
-            let genInc = st.level >= 2 ? def.lv2Income : def.income;
+            let genInc = st.level >= 3 ? def.lv3Income : st.level === 2 ? def.lv2Income : def.income;
             if (pad.sector.isCenter) genInc *= 1.35;
-            // Slight scaling on 4v4 mega-map so 11 generators don't cause runaway inflation
-            if (this.teamSize >= 4) genInc *= 0.65;
+            if (this.teamSize >= 4) genInc *= 0.55;
             rate += genInc;
           }
         }
@@ -1104,9 +1152,22 @@ window.InkIron = window.InkIron || {};
     }
 
     _updateSpecialEffects(dt) {
+      // Healing Fog + Bomber planes
+      for (const z of this.smokeZones) {
+        for (const u of this.units) {
+          if (u.alive && u.team === z.team && dist(u.x, u.y, z.x, z.y) < z.radius) {
+            u.hp = Math.min(u.maxHp, u.hp + 14 * dt);
+          }
+        }
+      }
       for (let i = this.smokeZones.length - 1; i >= 0; i--) {
         this.smokeZones[i].timer -= dt;
         if (this.smokeZones[i].timer <= 0) this.smokeZones.splice(i, 1);
+      }
+      for (let i = this.bombers.length - 1; i >= 0; i--) {
+        const b = this.bombers[i];
+        b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+        if (b.life <= 0) this.bombers.splice(i, 1);
       }
       for (let i = this.mortarStrikes.length - 1; i >= 0; i--) {
         const m = this.mortarStrikes[i];
@@ -1188,9 +1249,26 @@ window.InkIron = window.InkIron || {};
       cmd.slowTimer = Math.max(0, cmd.slowTimer - dt);
       cmd.hitFlash = Math.max(0, cmd.hitFlash - dt * 5);
       cmd.recoil = Math.max(0, cmd.recoil - dt * 16);
+      if (cmd.callCds) {
+        for (const k of Object.keys(cmd.callCds)) cmd.callCds[k] = Math.max(0, cmd.callCds[k] - dt);
+      }
 
       if (cmd.alive) {
         cmd.ultCharge = Math.min(100, cmd.ultCharge + dt * 1.45);
+        if (cmd.faction.stats.healAura > 0) {
+          const rad = cmd.faction.stats.healAura;
+          for (const ally of this.units) {
+            if (ally.alive && ally.team === cmd.team && ally.id !== cmd.id && dist(cmd.x, cmd.y, ally.x, ally.y) < rad) {
+              ally.hp = Math.min(ally.maxHp, ally.hp + 16 * dt);
+            }
+          }
+          for (const p of this.pads) {
+            const st = p.structure;
+            if (st && st.built && st.team === cmd.team && st.hp < st.maxHp && dist(cmd.x, cmd.y, p.x, p.y) < rad) {
+              st.hp = Math.min(st.maxHp, st.hp + 18 * dt);
+            }
+          }
+        }
       } else {
         cmd.respawnTimer -= dt;
         if (cmd.respawnTimer <= 0) {
@@ -1206,8 +1284,10 @@ window.InkIron = window.InkIron || {};
 
     _fireCommanderWeapon(cmd) {
       const st = cmd.faction.stats;
-      const rateMult = cmd.buffTimer > 0 ? 0.68 : 1.0;
-      cmd.fireCd = st.fireRate * rateMult;
+      const wLv = (cmd.up && cmd.up.w) || 0;
+      const dmgMult = 1 + 0.22 * wLv;
+      const rateMult = (cmd.buffTimer > 0 ? 0.68 : 1.0) * (1 - 0.08 * wLv);
+      cmd.fireCd = Math.max(0.08, st.fireRate * rateMult);
       cmd.recoil = 1.0;
 
       for (let i = 0; i < st.bulletCount; i++) {
@@ -1221,16 +1301,16 @@ window.InkIron = window.InkIron || {};
           y: cmd.y + Math.sin(cmd.angle) * 20,
           vx: Math.cos(a) * st.bulletSpeed,
           vy: Math.sin(a) * st.bulletSpeed,
-          dmg: st.bulletDmg,
-          radius: st.bulletDmg > 35 ? 5.5 : 4,
+          dmg: st.bulletDmg * dmgMult,
+          radius: st.bulletSplash > 0 ? 6.5 : st.bulletDmg > 35 ? 5.5 : 4,
           life: st.bulletRange / st.bulletSpeed,
-          splash: 0,
-          antiArmor: st.bulletDmg >= 36,
-          color: "#ffd24c"
+          splash: st.bulletSplash || 0,
+          antiArmor: !!st.antiArmor,
+          color: st.bulletSplash > 0 ? "#ff9f1c" : "#ffd24c"
         });
       }
       if (cmd.playerId === this.localPlayerId) {
-        ns.Audio.playShot(st.bulletDmg > 35);
+        ns.Audio.playShot(st.bulletSplash > 0 || st.bulletDmg > 35);
       }
     }
 
@@ -1463,7 +1543,10 @@ window.InkIron = window.InkIron || {};
             st.actionTimer = def.spawnInterval * fac.stats.barracksRateMult * (this.blitzTriggered ? 0.72 : 1.0);
             const count = fac.stats.waveSize;
             for (let i = 0; i < count; i++) {
-              const role = (st.level >= 2 && i === 0) ? "bazooka" : "rifle";
+              let role = "rifle";
+              if ((st.level >= 3 || fac.stats.spawnMedic) && i === count - 1) role = "medic";
+              else if (st.level >= 2 && i === 0) role = "bazooka";
+              else if (st.level >= 3 && i === 1) role = "elite";
               const ox = (st.team === "ally" ? 36 : -36) + (Math.random() - 0.5) * 24;
               const oy = (i - (count - 1) / 2) * 20;
               this._spawnSoldier(st.team, fac, pad.x + ox, pad.y + oy, role, pad.id, false);
@@ -1485,16 +1568,16 @@ window.InkIron = window.InkIron || {};
         }
 
         if (st.type === "turret" && st.actionTimer <= 0) {
-          const range = st.level >= 2 ? def.lv2Range : def.range;
+          const range = st.level >= 3 ? def.lv3Range : st.level === 2 ? def.lv2Range : def.range;
           if (!this._isBlindedBySmoke(pad.x, pad.y, st.team)) {
             const tgt = this._findBestTarget(pad.x, pad.y, st.team, range, true);
             if (tgt) {
               st.turretAngle = angleTo(pad.x, pad.y, tgt.x, tgt.y);
-              st.actionTimer = st.level >= 2 ? def.lv2FireRate : def.fireRate;
+              st.actionTimer = st.level >= 3 ? def.lv3FireRate : st.level === 2 ? def.lv2FireRate : def.fireRate;
               st.recoil = 1.0;
-              const dmg = st.level >= 2 ? def.lv2Dmg : def.dmg;
+              const dmg = st.level >= 3 ? def.lv3Dmg : st.level === 2 ? def.lv2Dmg : def.dmg;
               const slow = st.level >= 2 && fac.id === "iron";
-              this._fireStructureShot(pad.x, pad.y, st.turretAngle, st.team, dmg, 720, st.level >= 2 ? 24 : 0, st.level >= 2, slow);
+              this._fireStructureShot(pad.x, pad.y, st.turretAngle, st.team, dmg, 720, st.level >= 2 ? 28 : 0, st.level >= 2, slow);
             }
           }
         }
@@ -1514,7 +1597,7 @@ window.InkIron = window.InkIron || {};
             st.turretAngle = angleTo(pad.x, pad.y, tgt.x, tgt.y);
             st.actionTimer = def.fireRate * (this.blitzTriggered ? 0.78 : 1.0);
             st.recoil = 1.2;
-            const shots = st.level >= 2 ? 3 : 1;
+            const shots = st.level >= 3 ? 4 : st.level === 2 ? 3 : 1;
             for (let k = 0; k < shots; k++) {
               this.mortarStrikes.push({
                 team: st.team,
@@ -1622,6 +1705,13 @@ window.InkIron = window.InkIron || {};
 
         if (u.chuteTimer > 0) { u.chuteTimer -= dt; continue; }
 
+        if (u.kind === "infantry" && u.role === "medic") {
+          for (const ally of this.units) {
+            if (ally.alive && ally.team === u.team && ally.id !== u.id && dist(u.x, u.y, ally.x, ally.y) < 135) {
+              ally.hp = Math.min(ally.maxHp, ally.hp + 18 * dt);
+            }
+          }
+        }
         if (u.kind === "tank" && u.healAura > 0) {
           for (const ally of this.units) {
             if (ally.alive && ally.team === u.team && ally.kind === "infantry" && dist(u.x, u.y, ally.x, ally.y) < u.healAura) {
@@ -2211,6 +2301,13 @@ window.InkIron = window.InkIron || {};
         existing.rallyCd = rc;
         existing.reinforceCd = rfc;
         existing.buffTimer = bf ? 1 : 0;
+        if (Array.isArray(raw) && Array.isArray(raw[18])) {
+          existing.up = { w: raw[18][0], a: raw[18][1], b: raw[18][2] };
+          existing.speed = Math.round(existing.faction.stats.cmdSpeed * (1 + 0.1 * existing.up.b));
+        }
+        if (Array.isArray(raw) && Array.isArray(raw[19])) {
+          existing.callCds = { medics: raw[19][0], bomber: raw[19][1], tank: raw[19][2], donate: raw[19][3] };
+        }
         syncedCmds.push(existing);
       }
       this.commanders = syncedCmds;
@@ -2269,6 +2366,7 @@ window.InkIron = window.InkIron || {};
       this.supplyDrops = s.sd.map(d => ({ x: d[0], y: d[1], altitude: d[2], landed: !!d[3], pulse: this.time * 4 }));
       this.smokeZones = s.sm.map(z => ({ x: z[0], y: z[1], radius: z[2], timer: z[3] }));
       this.mortarStrikes = s.mo.map(m => ({ x: m[0], y: m[1], radius: m[2], delay: m[3], maxDelay: m[4] }));
+      this.bombers = Array.isArray(s.bm) ? s.bm.map(b => ({ x: b[0], y: b[1], angle: b[2], team: b[3] === 0 ? "ally" : "enemy" })) : [];
 
       // Play server-triggered VFX & SFX cleanly on every client!
       if (Array.isArray(s.ev) && s.ev.length > 0) {

@@ -11,11 +11,24 @@ import time
 WORLD_DEFAULTS = {
     "matchDuration": 600.0,
     "blitzDuration": 120.0,
-    "baseIncome": 12.0,
-    "startingBolts": 240.0,
+    "baseIncome": 8.0,
+    "startingBolts": 220.0,
     "reinforceCost": 180.0,
     "reinforceCooldown": 28.0,
     "dominationHoldSec": 45.0,
+}
+
+SHOP_UPGRADES = {
+    "weapon": [180, 360, 620, 950],
+    "armor":  [170, 340, 580, 880],
+    "boots":  [150, 300, 520, 800],
+}
+
+SHOP_CALLS = {
+    "medics": {"cost": 240, "cd": 24.0},
+    "bomber": {"cost": 480, "cd": 36.0},
+    "tank":   {"cost": 560, "cd": 42.0},
+    "donate": {"cost": 150, "cd": 8.0},
 }
 
 TEAMS = {
@@ -25,42 +38,46 @@ TEAMS = {
 
 FACTIONS = {
     "star": {
-        "id": "star", "name": "Brigada Estrella", "ultName": "Paracaidistas",
-        "cmdHp": 280, "cmdSpeed": 202, "fireRate": 0.16, "bulletDmg": 18, "bulletSpeed": 640,
-        "bulletSpread": 0.07, "bulletCount": 1, "bulletRange": 440,
-        "genCostMult": 0.8, "barracksRateMult": 0.85, "structHpMult": 1.0,
-        "buildSpeedMult": 1.0, "coinDropMult": 1.0, "waveSize": 3, "genTurret": False, "tankType": "sherman",
+        "id": "star", "name": "Asalto · Brigada Estrella", "ultName": "Paracaidistas",
+        "cmdHp": 250, "cmdSpeed": 218, "fireRate": 0.145, "bulletDmg": 17, "bulletSpeed": 680,
+        "bulletSpread": 0.06, "bulletCount": 1, "bulletRange": 430, "bulletSplash": 0.0, "antiArmor": False,
+        "captureMult": 1.4, "healAura": 0.0, "genCostMult": 0.8, "factoryCostMult": 1.0,
+        "barracksRateMult": 0.88, "structHpMult": 1.0, "buildSpeedMult": 1.05,
+        "coinDropMult": 1.0, "waveSize": 3, "spawnMedic": False, "genTurret": False, "tankType": "sherman",
     },
     "iron": {
-        "id": "iron", "name": "Legión de Hierro", "ultName": "Mortero Pesado",
-        "cmdHp": 320, "cmdSpeed": 188, "fireRate": 0.34, "bulletDmg": 36, "bulletSpeed": 720,
-        "bulletSpread": 0.02, "bulletCount": 1, "bulletRange": 520,
-        "genCostMult": 1.0, "barracksRateMult": 1.0, "structHpMult": 1.25,
-        "buildSpeedMult": 1.0, "coinDropMult": 1.0, "waveSize": 3, "genTurret": False, "tankType": "tiger",
+        "id": "iron", "name": "Bombardero · Legión Hierro", "ultName": "Alfombra Aérea",
+        "cmdHp": 300, "cmdSpeed": 174, "fireRate": 0.56, "bulletDmg": 56, "bulletSpeed": 540,
+        "bulletSpread": 0.03, "bulletCount": 1, "bulletRange": 510, "bulletSplash": 48.0, "antiArmor": True,
+        "captureMult": 0.95, "healAura": 0.0, "genCostMult": 1.0, "factoryCostMult": 1.0,
+        "barracksRateMult": 1.0, "structHpMult": 1.25, "buildSpeedMult": 1.0,
+        "coinDropMult": 1.0, "waveSize": 3, "spawnMedic": False, "genTurret": False, "tankType": "tiger",
     },
     "winter": {
-        "id": "winter", "name": "Martillo Invernal", "ultName": "¡Carga Hurra!",
-        "cmdHp": 285, "cmdSpeed": 210, "fireRate": 0.27, "bulletDmg": 13, "bulletSpeed": 610,
-        "bulletSpread": 0.22, "bulletCount": 3, "bulletRange": 340,
-        "genCostMult": 1.0, "barracksRateMult": 0.95, "structHpMult": 0.95,
-        "buildSpeedMult": 1.05, "coinDropMult": 1.35, "waveSize": 4, "genTurret": False, "tankType": "katyusha",
+        "id": "winter", "name": "Blindado · Martillo Invernal", "ultName": "¡Carga Hurra!",
+        "cmdHp": 335, "cmdSpeed": 194, "fireRate": 0.25, "bulletDmg": 14, "bulletSpeed": 600,
+        "bulletSpread": 0.24, "bulletCount": 3, "bulletRange": 305, "bulletSplash": 0.0, "antiArmor": False,
+        "captureMult": 1.05, "healAura": 0.0, "genCostMult": 1.0, "factoryCostMult": 0.8,
+        "barracksRateMult": 0.95, "structHpMult": 1.0, "buildSpeedMult": 1.05,
+        "coinDropMult": 1.35, "waveSize": 4, "spawnMedic": False, "genTurret": False, "tankType": "katyusha",
     },
     "fog": {
-        "id": "fog", "name": "Guardia de la Niebla", "ultName": "Niebla Londres",
-        "cmdHp": 295, "cmdSpeed": 196, "fireRate": 0.40, "bulletDmg": 42, "bulletSpeed": 800,
-        "bulletSpread": 0.01, "bulletCount": 1, "bulletRange": 560,
-        "genCostMult": 1.0, "barracksRateMult": 1.0, "structHpMult": 1.1,
-        "buildSpeedMult": 1.35, "coinDropMult": 1.0, "waveSize": 3, "genTurret": True, "tankType": "churchill",
+        "id": "fog", "name": "Médico · Guardia de Niebla", "ultName": "Niebla Curativa",
+        "cmdHp": 285, "cmdSpeed": 202, "fireRate": 0.34, "bulletDmg": 28, "bulletSpeed": 760,
+        "bulletSpread": 0.02, "bulletCount": 1, "bulletRange": 500, "bulletSplash": 0.0, "antiArmor": False,
+        "captureMult": 1.15, "healAura": 165.0, "genCostMult": 1.0, "factoryCostMult": 1.0,
+        "barracksRateMult": 1.0, "structHpMult": 1.12, "buildSpeedMult": 1.4,
+        "coinDropMult": 1.05, "waveSize": 3, "spawnMedic": True, "genTurret": True, "tankType": "churchill",
     },
 }
 
 STRUCTURES = {
-    "generator": {"cost": 100, "upgradeCost": 160, "buildTime": 3.2, "hp": 500, "lv2Hp": 820, "income": 18, "lv2Income": 34, "onlyGen": True},
-    "barracks": {"cost": 120, "upgradeCost": 190, "buildTime": 3.8, "hp": 560, "lv2Hp": 860, "spawnInterval": 13.5, "maxAlive": 6},
-    "turret": {"cost": 110, "upgradeCost": 170, "buildTime": 3.0, "hp": 480, "lv2Hp": 760, "range": 340, "lv2Range": 420, "fireRate": 0.32, "lv2FireRate": 0.72, "dmg": 15, "lv2Dmg": 44},
-    "factory": {"cost": 240, "upgradeCost": 280, "buildTime": 5.5, "hp": 680, "lv2Hp": 1060, "spawnInterval": 28.0, "maxAlive": 2},
-    "bunker": {"cost": 140, "upgradeCost": 170, "buildTime": 3.4, "hp": 920, "lv2Hp": 1420, "armorBonus": 0.30, "range": 310},
-    "artillery": {"cost": 300, "upgradeCost": 260, "buildTime": 6.0, "hp": 540, "lv2Hp": 840, "range": 1050, "fireRate": 12.5, "dmg": 110},
+    "generator": {"cost": 100, "upgradeCost": 200, "lv3Cost": 420, "buildTime": 3.2, "hp": 500, "lv2Hp": 850, "lv3Hp": 1350, "income": 12, "lv2Income": 24, "lv3Income": 42, "onlyGen": True},
+    "barracks": {"cost": 130, "upgradeCost": 220, "lv3Cost": 400, "buildTime": 3.8, "hp": 560, "lv2Hp": 880, "lv3Hp": 1300, "spawnInterval": 13.5, "maxAlive": 5},
+    "turret": {"cost": 120, "upgradeCost": 200, "lv3Cost": 380, "buildTime": 3.0, "hp": 480, "lv2Hp": 780, "lv3Hp": 1200, "range": 340, "lv2Range": 420, "lv3Range": 480, "fireRate": 0.32, "lv2FireRate": 0.65, "lv3FireRate": 0.48, "dmg": 15, "lv2Dmg": 44, "lv3Dmg": 64},
+    "factory": {"cost": 260, "upgradeCost": 340, "lv3Cost": 620, "buildTime": 5.5, "hp": 680, "lv2Hp": 1080, "lv3Hp": 1650, "spawnInterval": 28.0, "maxAlive": 2},
+    "bunker": {"cost": 150, "upgradeCost": 210, "lv3Cost": 390, "buildTime": 3.4, "hp": 940, "lv2Hp": 1480, "lv3Hp": 2250, "armorBonus": 0.30, "range": 320},
+    "artillery": {"cost": 320, "upgradeCost": 320, "lv3Cost": 540, "buildTime": 6.0, "hp": 540, "lv2Hp": 860, "lv3Hp": 1320, "range": 1080, "fireRate": 12.5, "dmg": 115},
 }
 
 TANKS = {
@@ -189,6 +206,7 @@ class ServerMatchEngine:
         self.supply_drops = []
         self.smoke_zones = []
         self.mortar_strikes = []
+        self.bombers = []
         self.inputs: dict[str, dict] = {}
 
         self._init_world(players)
@@ -274,6 +292,8 @@ class ServerMatchEngine:
                     "radius": 20.0, "hp": float(fac["cmdHp"]), "maxHp": fac["cmdHp"], "speed": float(fac["cmdSpeed"]),
                     "fireCd": 0.0, "dashCd": 0.0, "dashTimer": 0.0, "dashAngle": 0.0,
                     "rallyCd": 0.0, "ultCharge": 20.0, "buffTimer": 0.0, "slowTimer": 0.0,
+                    "up": {"w": 0, "a": 0, "b": 0},
+                    "callCds": {"medics": 0.0, "bomber": 0.0, "tank": 0.0, "donate": 0.0},
                     "alive": True, "respawnTimer": 0.0,
                     "ai": {"thinkTimer": 0.3 + random.random() * 0.6, "goalX": sx, "goalY": sy, "targetPad": None, "desiredBuild": None, "strafeDir": 1 if random.random() < 0.5 else -1, "strafeTimer": 1.5},
                 }
@@ -302,11 +322,17 @@ class ServerMatchEngine:
             return False
         return any(s["team"] == team and s["alive"] for s in self.shield_nodes)
 
-    def _struct_cost(self, type_id: str, cmd: dict, is_upgrade: bool = False) -> int:
+    def _struct_cost(self, type_id: str, cmd: dict, target_level: int = 1) -> int:
         sdef = STRUCTURES[type_id]
-        base = sdef["upgradeCost"] if is_upgrade else sdef["cost"]
-        if type_id == "generator" and not is_upgrade:
+        if target_level == 3:
+            return sdef["lv3Cost"]
+        if target_level == 2:
+            return sdef["upgradeCost"]
+        base = sdef["cost"]
+        if type_id == "generator":
             base = round(base * cmd["fac"]["genCostMult"])
+        elif type_id == "factory":
+            base = round(base * cmd["fac"]["factoryCostMult"])
         return base
 
     def _place_structure(self, pad: dict, type_id: str, team: str, fac_id: str, instant: bool = False):
@@ -345,6 +371,10 @@ class ServerMatchEngine:
             self._trigger_ult(cmd, msg.get("tx"), msg.get("ty"))
         elif act == "reinforce":
             self._trigger_reinforce(cmd)
+        elif act == "buy_upgrade":
+            self._buy_upgrade(cmd, str(msg.get("stat", "")))
+        elif act == "buy_call":
+            self._buy_call(cmd, str(msg.get("callId", "")), msg.get("tx"), msg.get("ty"))
         elif act in ("build", "upgrade", "repair", "sell"):
             pad_idx = msg.get("padIdx")
             pad = self.pads[pad_idx] if isinstance(pad_idx, int) and 0 <= pad_idx < len(self.pads) else self._find_nearest_pad(cmd)
@@ -359,6 +389,73 @@ class ServerMatchEngine:
             elif act == "sell":
                 self._sell_pad(pad, cmd)
 
+    def _buy_upgrade(self, cmd: dict, stat: str):
+        costs = SHOP_UPGRADES.get(stat)
+        if not costs:
+            return
+        k = stat[0]  # 'w', 'a', 'b'
+        cur = cmd["up"][k]
+        if cur >= len(costs):
+            return
+        cost = costs[cur]
+        if cmd["bolts"] < cost:
+            return
+        cmd["bolts"] -= cost
+        cmd["up"][k] = cur + 1
+        if stat == "armor":
+            cmd["maxHp"] += 75
+            cmd["hp"] = min(float(cmd["maxHp"]), cmd["hp"] + 95.0)
+        elif stat == "boots":
+            cmd["speed"] = round(cmd["fac"]["cmdSpeed"] * (1.0 + 0.10 * cmd["up"]["b"]))
+        self._push_event("build", cmd["x"], cmd["y"], t=f"¡{stat.upper()} NV{cur+1}!")
+
+    def _buy_call(self, cmd: dict, call_id: str, tx, ty):
+        cdef = SHOP_CALLS.get(call_id)
+        if not cdef:
+            return
+        if cmd["callCds"].get(call_id, 0.0) > 0 or cmd["bolts"] < cdef["cost"]:
+            return
+        if call_id == "donate":
+            # Prefer a human teammate, fallback to any teammate
+            mates = [c for c in self.commanders if c["team"] == cmd["team"] and c["playerId"] != cmd["playerId"]]
+            human_mates = [c for c in mates if not c["isBot"]]
+            recip = (human_mates or mates)[0] if (human_mates or mates) else None
+            if not recip:
+                return
+            cmd["bolts"] -= cdef["cost"]
+            cmd["callCds"][call_id] = cdef["cd"]
+            recip["bolts"] += cdef["cost"]
+            self._push_event("pop", recip["x"], recip["y"], t=f"+{cdef['cost']}⚙ de {cmd['name']}")
+            self._push_news(f"🤝 {cmd['name']} envió {cdef['cost']} Bonos a {recip['name']}.")
+            return
+
+        cmd["bolts"] -= cdef["cost"]
+        cmd["callCds"][call_id] = cdef["cd"]
+        if call_id == "medics":
+            for i in range(3):
+                ang = math.pi * 2 * i / 3
+                self._spawn_soldier(cmd["team"], cmd["factionId"], clamp(cmd["x"] + math.cos(ang) * 44, 80, self.world_w - 80), clamp(cmd["y"] + math.sin(ang) * 44, 80, self.world_h - 80), "medic", None, True)
+            self._push_event("pop", cmd["x"], cmd["y"], t="¡PELOTÓN MÉDICO!")
+        elif call_id == "bomber":
+            bx = float(tx) if tx is not None else cmd["x"] + math.cos(cmd["angle"]) * 260
+            by = float(ty) if ty is not None else cmd["y"] + math.sin(cmd["angle"]) * 260
+            self._launch_bomber_run(cmd["team"], bx, by, 6)
+            self._push_news(f"✈️ ¡{cmd['name']} pidió PASADA DE BOMBARDEROS!")
+        elif call_id == "tank":
+            self._spawn_tank(cmd["team"], cmd["factionId"], clamp(cmd["x"] + (48 if cmd["team"] == "ally" else -48), 90, self.world_w - 90), cmd["y"], 2, None)
+            self._push_event("pop", cmd["x"], cmd["y"], t="¡TANQUE EXPRESS!")
+
+    def _launch_bomber_run(self, team: str, tx: float, ty: float, bomb_count: int = 6):
+        dir_x = 1.0 if team == "ally" else -1.0
+        start_x = clamp(tx - dir_x * 460.0, 20.0, self.world_w - 20.0)
+        self.bombers.append({"team": team, "x": start_x, "y": ty, "vx": dir_x * 520.0, "vy": 0.0, "angle": 0.0 if dir_x > 0 else math.pi, "life": 2.4})
+        for i in range(bomb_count):
+            ox = (i - (bomb_count - 1) / 2.0) * 68.0 * dir_x
+            oy = (random.random() - 0.5) * 75.0
+            dly = 0.65 + i * 0.20
+            self.mortar_strikes.append({"team": team, "x": clamp(tx + ox, 60, self.world_w - 60), "y": clamp(ty + oy, 60, self.world_h - 60), "delay": dly, "maxDelay": dly, "radius": 82.0, "dmg": 165.0})
+        self._push_event("siren", tx, ty)
+
     def _build_on_pad(self, pad: dict, type_id: str, cmd: dict) -> bool:
         if type_id not in STRUCTURES or pad["structure"] is not None:
             return False
@@ -366,7 +463,7 @@ class ServerMatchEngine:
             return False
         if not pad["isGen"] and type_id == "generator":
             return False
-        cost = self._struct_cost(type_id, cmd, False)
+        cost = self._struct_cost(type_id, cmd, 1)
         if cmd["bolts"] < cost:
             return False
         cmd["bolts"] -= cost
@@ -376,17 +473,19 @@ class ServerMatchEngine:
 
     def _upgrade_pad(self, pad: dict, cmd: dict) -> bool:
         st = pad["structure"]
-        if not st or st["team"] != cmd["team"] or not st["built"] or st["level"] >= 2:
+        if not st or st["team"] != cmd["team"] or not st["built"] or st["level"] >= 3:
             return False
-        cost = self._struct_cost(st["type"], cmd, True)
+        next_lv = st["level"] + 1
+        cost = self._struct_cost(st["type"], cmd, next_lv)
         if cmd["bolts"] < cost:
             return False
         cmd["bolts"] -= cost
-        st["level"] = 2
-        new_max = round(STRUCTURES[st["type"]]["lv2Hp"] * st["fac"]["structHpMult"])
+        st["level"] = next_lv
+        hp_key = "lv3Hp" if next_lv == 3 else "lv2Hp"
+        new_max = round(STRUCTURES[st["type"]][hp_key] * st["fac"]["structHpMult"])
         st["hp"] += (new_max - st["maxHp"])
         st["maxHp"] = new_max
-        self._push_event("build", pad["x"], pad["y"], t="¡NIVEL 2!")
+        self._push_event("build", pad["x"], pad["y"], t=f"¡NIVEL {next_lv}!")
         return True
 
     def _repair_pad(self, pad: dict, cmd: dict) -> bool:
@@ -456,12 +555,8 @@ class ServerMatchEngine:
                 self._spawn_soldier(cmd["team"], fid, clamp(ux + math.cos(ang) * 44, 90, self.world_w - 90), clamp(uy + math.sin(ang) * 44, 90, self.world_h - 90), "bazooka" if i < 2 else "elite", None, True)
             self._push_event("pop", ux, uy, t="¡PARACAIDISTAS!")
         elif fid == "iron":
-            for i in range(7):
-                ang = random.random() * math.pi * 2
-                r = 0 if i == 0 else 35 + random.random() * 115
-                dly = 0.55 + i * 0.22
-                self.mortar_strikes.append({"team": cmd["team"], "x": clamp(ux + math.cos(ang) * r, 60, self.world_w - 60), "y": clamp(uy + math.sin(ang) * r, 60, self.world_h - 60), "delay": dly, "maxDelay": dly, "radius": 78.0, "dmg": 145.0})
-            self._push_event("pop", ux, uy, t="¡MORTERO PESADO!")
+            self._launch_bomber_run(cmd["team"], ux, uy, 7)
+            self._push_event("pop", ux, uy, t="¡ALFOMBRA AÉREA!")
         elif fid == "winter":
             cmd["buffTimer"] = 8.5
             for u in self.units:
@@ -478,13 +573,14 @@ class ServerMatchEngine:
     def _spawn_soldier(self, team: str, fac_id: str, x: float, y: float, role: str, pad_id, drop: bool):
         is_baz = role == "bazooka"
         is_el = role == "elite"
-        hp = 140.0 if is_el else (108.0 if is_baz else 92.0)
+        is_med = role == "medic"
+        hp = 140.0 if is_el else (115.0 if is_med else (108.0 if is_baz else 92.0))
         self.units.append({
             "id": self._id(), "kind": "infantry", "role": role, "team": team, "factionId": fac_id, "sourcePadId": pad_id,
             "x": x, "y": y, "angle": 0.0 if team == "ally" else math.pi, "radius": 13.0,
-            "hp": hp, "maxHp": int(hp), "speed": 112.0 if is_el else 95.0,
-            "range": 255.0 if is_baz else 215.0, "fireRate": 1.75 if is_baz else (0.42 if is_el else 0.68),
-            "fireCd": random.random() * 0.3, "dmg": 44.0 if is_baz else (15.0 if is_el else 11.0),
+            "hp": hp, "maxHp": int(hp), "speed": 112.0 if (is_el or is_med) else 95.0,
+            "range": 255.0 if is_baz else 210.0, "fireRate": 1.75 if is_baz else (0.42 if is_el else 0.72),
+            "fireCd": random.random() * 0.3, "dmg": 44.0 if is_baz else (15.0 if is_el else (9.0 if is_med else 11.0)),
             "antiArmor": is_baz, "alive": True, "chuteTimer": 1.0 if drop else 0.0,
             "buffTimer": 0.0, "slowTimer": 0.0, "rallyTimer": 0.0, "rallyX": 0.0, "rallyY": 0.0,
         })
@@ -493,15 +589,17 @@ class ServerMatchEngine:
         fac = FACTIONS.get(fac_id, FACTIONS["star"])
         tkey = fac["tankType"]
         tdef = TANKS[tkey]
-        hm = 1.42 if level >= 2 else 1.0
+        hm = 1.95 if level >= 3 else (1.42 if level == 2 else 1.0)
+        dm = 1.55 if level >= 3 else (1.28 if level == 2 else 1.0)
+        rad_add = 7 if level >= 3 else (3 if level == 2 else 0)
         hp = round(tdef["hp"] * hm)
         self.units.append({
             "id": self._id(), "kind": "tank", "tankType": tkey, "level": level, "team": team, "factionId": fac_id, "sourcePadId": pad_id,
             "x": x, "y": y, "angle": 0.0 if team == "ally" else math.pi, "turretAngle": 0.0 if team == "ally" else math.pi,
-            "radius": float(tdef["radius"] + (3 if level >= 2 else 0)), "hp": float(hp), "maxHp": hp,
-            "speed": float(tdef["speed"]), "range": float(tdef["range"]), "fireRate": float(tdef["fireRate"]),
-            "fireCd": 0.4, "dmg": round(tdef["dmg"] * (1.28 if level >= 2 else 1.0)),
-            "splash": float(tdef["splash"]), "burst": tdef["burst"], "healAura": float(tdef["healAura"]),
+            "radius": float(tdef["radius"] + rad_add), "hp": float(hp), "maxHp": hp,
+            "speed": float(tdef["speed"] * (0.9 if level >= 3 else 1.0)), "range": float(tdef["range"] + (30 if level >= 3 else 0)), "fireRate": float(tdef["fireRate"]),
+            "fireCd": 0.4, "dmg": round(tdef["dmg"] * dm),
+            "splash": float(tdef["splash"] + (14 if level >= 3 else 0)), "burst": tdef["burst"], "healAura": float(tdef["healAura"]),
             "antiArmor": True, "alive": True, "chuteTimer": 0.0,
             "buffTimer": 0.0, "slowTimer": 0.0, "rallyTimer": 0.0, "rallyX": 0.0, "rallyY": 0.0,
         })
@@ -553,8 +651,8 @@ class ServerMatchEngine:
         for sec in self.sectors:
             gen_pad = next((p for p in sec["pads"] if p["isGen"]), None)
             sec["powered"] = bool(gen_pad and gen_pad["structure"] and gen_pad["structure"]["built"] and gen_pad["structure"]["team"] == sec["owner"])
-            has_bunk = any(p["structure"] and p["structure"]["built"] and p["structure"]["type"] == "bunker" and p["structure"]["team"] == sec["owner"] for p in sec["pads"])
-            sec["armorBonus"] = 0.30 if has_bunk else 0.0
+            bunk_lv = max((p["structure"]["level"] for p in sec["pads"] if p["structure"] and p["structure"]["built"] and p["structure"]["type"] == "bunker" and p["structure"]["team"] == sec["owner"]), default=0)
+            sec["armorBonus"] = 0.45 if bunk_lv >= 3 else (0.30 if bunk_lv >= 1 else 0.0)
             for p in sec["pads"]:
                 if p["structure"]:
                     p["structure"]["powered"] = True if p["isGen"] else sec["powered"]
@@ -564,7 +662,7 @@ class ServerMatchEngine:
                 if not u["alive"] or u.get("chuteTimer", 0) > 0:
                     continue
                 if dist(u["x"], u["y"], sec["x"], sec["y"]) <= sec["captureRadius"]:
-                    w = 1.8 if u["kind"] == "commander" else (1.2 if u["kind"] == "tank" else 0.7)
+                    w = (1.8 * u["fac"]["captureMult"]) if u["kind"] == "commander" else (1.2 if u["kind"] == "tank" else 0.7)
                     if u["team"] == "ally":
                         aw += w
                     else:
@@ -612,11 +710,12 @@ class ServerMatchEngine:
             for p in self.pads:
                 st = p["structure"]
                 if st and st["built"] and st["team"] == team and st["type"] == "generator":
-                    ginc = STRUCTURES["generator"]["lv2Income"] if st["level"] >= 2 else STRUCTURES["generator"]["income"]
+                    gdef = STRUCTURES["generator"]
+                    ginc = gdef["lv3Income"] if st["level"] >= 3 else (gdef["lv2Income"] if st["level"] == 2 else gdef["income"])
                     if p["sector"]["isCenter"]:
                         ginc *= 1.35
                     if self.team_size >= 4:
-                        ginc *= 0.65
+                        ginc *= 0.55
                     rate += ginc
             if self.phase >= 3:
                 rate *= 1.25
@@ -702,7 +801,22 @@ class ServerMatchEngine:
         self.supply_drops = kept
 
     def _update_specials(self, dt: float):
+        # Healing Fog heals allies inside!
+        for z in self.smoke_zones:
+            for u in self.units:
+                if u["alive"] and u["team"] == z["team"] and dist(u["x"], u["y"], z["x"], z["y"]) < z["radius"]:
+                    u["hp"] = min(float(u["maxHp"]), u["hp"] + 14.0 * dt)
         self.smoke_zones = [z for z in self.smoke_zones if (z.__setitem__("timer", z["timer"] - dt) or z["timer"] > 0)]
+
+        kept_b = []
+        for b in self.bombers:
+            b["x"] += b["vx"] * dt
+            b["y"] += b["vy"] * dt
+            b["life"] -= dt
+            if b["life"] > 0:
+                kept_b.append(b)
+        self.bombers = kept_b
+
         kept_m = []
         for m in self.mortar_strikes:
             m["delay"] -= dt
@@ -716,8 +830,20 @@ class ServerMatchEngine:
     def _tick_cmd_timers(self, cmd: dict, dt: float):
         for k in ("fireCd", "dashCd", "dashTimer", "rallyCd", "reinforceCd", "buffTimer", "slowTimer"):
             cmd[k] = max(0.0, cmd[k] - dt)
+        for ck in cmd["callCds"]:
+            cmd["callCds"][ck] = max(0.0, cmd["callCds"][ck] - dt)
         if cmd["alive"]:
             cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + dt * 1.45)
+            # Medic Commander healing aura!
+            if cmd["fac"]["healAura"] > 0:
+                rad = cmd["fac"]["healAura"]
+                for ally in self.units:
+                    if ally["alive"] and ally["team"] == cmd["team"] and ally["id"] != cmd["id"] and dist(cmd["x"], cmd["y"], ally["x"], ally["y"]) < rad:
+                        ally["hp"] = min(float(ally["maxHp"]), ally["hp"] + 16.0 * dt)
+                for p in self.pads:
+                    st = p["structure"]
+                    if st and st["built"] and st["team"] == cmd["team"] and st["hp"] < st["maxHp"] and dist(cmd["x"], cmd["y"], p["x"], p["y"]) < rad:
+                        st["hp"] = min(float(st["maxHp"]), st["hp"] + 18.0 * dt)
         else:
             cmd["respawnTimer"] -= dt
             if cmd["respawnTimer"] <= 0:
@@ -777,16 +903,22 @@ class ServerMatchEngine:
 
     def _fire_cmd_weapon(self, cmd: dict):
         fac = cmd["fac"]
-        cmd["fireCd"] = fac["fireRate"] * (0.68 if cmd["buffTimer"] > 0 else 1.0)
+        w_lv = cmd["up"]["w"]
+        dmg_mult = 1.0 + 0.22 * w_lv
+        rate_mult = (0.68 if cmd["buffTimer"] > 0 else 1.0) * (1.0 - 0.08 * w_lv)
+        cmd["fireCd"] = max(0.08, fac["fireRate"] * rate_mult)
         for _ in range(fac["bulletCount"]):
             a = cmd["angle"] + (random.random() - 0.5) * fac["bulletSpread"] * 2
             self.projectiles.append({
                 "team": cmd["team"], "ownerCmd": cmd,
                 "x": cmd["x"] + math.cos(cmd["angle"]) * 20, "y": cmd["y"] + math.sin(cmd["angle"]) * 20,
                 "vx": math.cos(a) * fac["bulletSpeed"], "vy": math.sin(a) * fac["bulletSpeed"],
-                "dmg": float(fac["bulletDmg"]), "radius": 5.5 if fac["bulletDmg"] > 35 else 4.0,
-                "life": fac["bulletRange"] / fac["bulletSpeed"], "splash": 0.0,
-                "antiArmor": fac["bulletDmg"] >= 36, "applySlow": False, "color": "#ffd24c",
+                "dmg": float(fac["bulletDmg"] * dmg_mult),
+                "radius": 6.5 if fac["bulletSplash"] > 0 else (5.5 if fac["bulletDmg"] > 35 else 4.0),
+                "life": fac["bulletRange"] / fac["bulletSpeed"],
+                "splash": float(fac["bulletSplash"]),
+                "antiArmor": bool(fac["antiArmor"]), "applySlow": False,
+                "color": "#ff9f1c" if fac["bulletSplash"] > 0 else "#ffd24c",
             })
 
     def _update_bot_cmd(self, cmd: dict, dt: float):
@@ -898,9 +1030,18 @@ class ServerMatchEngine:
                 ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = bp["x"], bp["y"], bp, want
                 return
 
-        if cmd["bolts"] >= 300:
-            up = next((p for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["built"] and p["structure"]["level"] == 1 and dist(cmd["x"], cmd["y"], p["x"], p["y"]) < 750), None)
-            if up and cmd["bolts"] >= self._struct_cost(up["structure"]["type"], cmd, True):
+        # Bots also spend surplus bolts on Commander upgrades (so late-game feels dynamic!)
+        if cmd["bolts"] >= 360:
+            for stat_name in ("weapon", "armor", "boots"):
+                cur_lv = cmd["up"][stat_name[0]]
+                costs = SHOP_UPGRADES[stat_name]
+                if cur_lv < len(costs) and cmd["bolts"] >= costs[cur_lv] + 120:
+                    self._buy_upgrade(cmd, stat_name)
+                    break
+
+        if cmd["bolts"] >= 320:
+            up = next((p for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["built"] and p["structure"]["level"] < 3 and dist(cmd["x"], cmd["y"], p["x"], p["y"]) < 780), None)
+            if up and cmd["bolts"] >= self._struct_cost(up["structure"]["type"], cmd, up["structure"]["level"] + 1):
                 ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = up["x"], up["y"], up, "UPGRADE"
                 return
 
@@ -963,7 +1104,14 @@ class ServerMatchEngine:
                     st["actionTimer"] = sdef["spawnInterval"] * fac["barracksRateMult"] * (0.72 if self.blitz else 1.0)
                     cnt = 3 if self.team_size >= 4 else fac["waveSize"]
                     for i in range(cnt):
-                        role = "bazooka" if (st["level"] >= 2 and i == 0) else "rifle"
+                        if (st["level"] >= 3 or fac["spawnMedic"]) and i == cnt - 1:
+                            role = "medic"
+                        elif st["level"] >= 2 and i == 0:
+                            role = "bazooka"
+                        elif st["level"] >= 3 and i == 1:
+                            role = "elite"
+                        else:
+                            role = "rifle"
                         ox = (36 if st["team"] == "ally" else -36) + (random.random() - 0.5) * 24
                         oy = (i - (cnt - 1) / 2.0) * 20
                         self._spawn_soldier(st["team"], st["factionId"], pad["x"] + ox, pad["y"] + oy, role, pad["id"], False)
@@ -979,15 +1127,15 @@ class ServerMatchEngine:
                     st["actionTimer"] = 2.0
 
             elif st["type"] == "turret" and st["actionTimer"] <= 0:
-                rng = sdef["lv2Range"] if st["level"] >= 2 else sdef["range"]
+                rng = sdef["lv3Range"] if st["level"] >= 3 else (sdef["lv2Range"] if st["level"] == 2 else sdef["range"])
                 if not self._is_blinded(pad["x"], pad["y"], st["team"]):
                     tgt = self._find_best_target(pad["x"], pad["y"], st["team"], rng, True)
                     if tgt:
                         st["turretAngle"] = angle_to(pad["x"], pad["y"], tgt["x"], tgt["y"])
-                        st["actionTimer"] = sdef["lv2FireRate"] if st["level"] >= 2 else sdef["fireRate"]
-                        dmg = sdef["lv2Dmg"] if st["level"] >= 2 else sdef["dmg"]
+                        st["actionTimer"] = sdef["lv3FireRate"] if st["level"] >= 3 else (sdef["lv2FireRate"] if st["level"] == 2 else sdef["fireRate"])
+                        dmg = sdef["lv3Dmg"] if st["level"] >= 3 else (sdef["lv2Dmg"] if st["level"] == 2 else sdef["dmg"])
                         slow = st["level"] >= 2 and fac["id"] == "iron"
-                        self._fire_struct(pad["x"], pad["y"], st["turretAngle"], st["team"], dmg, 720, 24 if st["level"] >= 2 else 0, st["level"] >= 2, slow)
+                        self._fire_struct(pad["x"], pad["y"], st["turretAngle"], st["team"], dmg, 720, 28 if st["level"] >= 2 else 0, st["level"] >= 2, slow)
 
             elif st["type"] == "bunker" and st["level"] >= 2:
                 st["turretAngle"] += dt * 1.1
@@ -1000,7 +1148,7 @@ class ServerMatchEngine:
                 if tgt:
                     st["turretAngle"] = angle_to(pad["x"], pad["y"], tgt["x"], tgt["y"])
                     st["actionTimer"] = sdef["fireRate"] * (0.78 if self.blitz else 1.0)
-                    shots = 3 if st["level"] >= 2 else 1
+                    shots = 4 if st["level"] >= 3 else (3 if st["level"] == 2 else 1)
                     for k in range(shots):
                         dly = 1.05 + k * 0.25
                         self.mortar_strikes.append({
@@ -1079,6 +1227,11 @@ class ServerMatchEngine:
             if u["chuteTimer"] > 0:
                 u["chuteTimer"] -= dt
                 continue
+            if u["kind"] == "infantry" and u.get("role") == "medic":
+                # Field Medic squad unit heals nearby allied commanders & soldiers!
+                for ally in self.units:
+                    if ally["alive"] and ally["team"] == u["team"] and ally["id"] != u["id"] and dist(u["x"], u["y"], ally["x"], ally["y"]) < 135:
+                        ally["hp"] = min(float(ally["maxHp"]), ally["hp"] + 18.0 * dt)
             if u["kind"] == "tank" and u["healAura"] > 0:
                 for ally in self.units:
                     if ally["alive"] and ally["team"] == u["team"] and ally["kind"] == "infantry" and dist(u["x"], u["y"], ally["x"], ally["y"]) < u["healAura"]:
@@ -1361,6 +1514,8 @@ class ServerMatchEngine:
                     int(c["bolts"]), round(c["ultCharge"]),
                     round(c["dashCd"], 1), round(c["rallyCd"], 1), round(c["reinforceCd"], 1),
                     1 if c["buffTimer"] > 0 else 0,
+                    [c["up"]["w"], c["up"]["a"], c["up"]["b"]],
+                    [round(c["callCds"]["medics"], 1), round(c["callCds"]["bomber"], 1), round(c["callCds"]["tank"], 1), round(c["callCds"]["donate"], 1)],
                 ]
                 for c in self.commanders
             ],
@@ -1379,6 +1534,7 @@ class ServerMatchEngine:
             "sd": [[round(d["x"]), round(d["y"]), round(d["altitude"]), 1 if d["landed"] else 0] for d in self.supply_drops],
             "sm": [[round(z["x"]), round(z["y"]), round(z["radius"]), round(z["timer"], 1)] for z in self.smoke_zones],
             "mo": [[round(m["x"]), round(m["y"]), round(m["radius"]), round(max(0.0, min(m["delay"], m["maxDelay"])), 2), round(m["maxDelay"], 2)] for m in self.mortar_strikes],
+            "bm": [[round(b["x"]), round(b["y"]), round(b["angle"], 2), 0 if b["team"] == "ally" else 1] for b in self.bombers],
             "ev": ev,
         }
         if full:

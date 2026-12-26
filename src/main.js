@@ -8,6 +8,7 @@
   let engine = null;
   let paused = false;
   let radialPad = null;
+  let shopOpen = false;
   let newsTimer = 0;
   let audioSyncTimer = 0;
   let netSyncTimer = 0;
@@ -93,6 +94,7 @@
         <div class="fc-top">
           <span class="fc-swatch" style="background:${fac.color}"></span>
           <span class="fc-name">${fac.name}</span>
+          ${fac.roleTag ? `<span class="fc-role">${fac.roleTag}</span>` : ""}
         </div>
         <div class="fc-cmd">${fac.commanderName} · ${fac.weaponName}</div>
         <p class="fc-perk">${fac.perkText}</p>
@@ -407,7 +409,7 @@
       ns.Net.send({ type: "action", action, ...payload });
       if (action === "dash") ns.Audio.playDash();
       if (action === "rally") ns.Audio.playWhistle();
-      if (action === "build" || action === "upgrade" || action === "repair") ns.Audio.playBuild();
+      if (action === "build" || action === "upgrade" || action === "repair" || action === "buy_upgrade" || action === "buy_call") ns.Audio.playBuild();
       return;
     }
 
@@ -415,6 +417,8 @@
     else if (action === "rally") engine.triggerRally(cmd, payload.tx, payload.ty);
     else if (action === "ult") engine.triggerUltimate(cmd, payload.tx, payload.ty);
     else if (action === "reinforce") engine.triggerReinforce(cmd);
+    else if (action === "buy_upgrade") engine.buyUpgrade(cmd, payload.stat);
+    else if (action === "buy_call") engine.buyCall(cmd, payload.callId, payload.tx, payload.ty);
     else if (action === "build") {
       const pad = (typeof payload.padIdx === "number" ? engine.pads[payload.padIdx] : null) || engine.findNearestPlayerPad();
       if (pad) engine.buildOnPad(pad, payload.typeId, cmd);
@@ -430,9 +434,89 @@
     }
   }
 
+  // --- TACTICAL FIELD SHOP (Upgrades + Consumable Strikes) ---
+  function openShop() {
+    if (!engine || engine.gameOver) return;
+    closeRadial();
+    shopOpen = true;
+    input.radialOpen = true;
+    input.mouseDown = false;
+    input.touchFiring = false;
+    renderShopContents();
+    $("shop-menu").classList.remove("hidden");
+  }
+
+  function closeShop() {
+    shopOpen = false;
+    if (!radialPad) input.radialOpen = false;
+    $("shop-menu").classList.add("hidden");
+  }
+
+  function renderShopContents() {
+    if (!engine) return;
+    const cmd = engine.getLocalCommander();
+    if (!cmd) return;
+    $("shop-bolts-sub").textContent = `Tus Bonos: ${Math.floor(cmd.bolts)} ⚙`;
+
+    const upGrid = $("shop-upgrades-grid");
+    upGrid.innerHTML = "";
+    Object.values(ns.SHOP.upgrades).forEach((u) => {
+      const k = u.id[0];
+      const cur = (cmd.up && cmd.up[k]) || 0;
+      const maxed = cur >= u.maxLv;
+      const cost = maxed ? 0 : u.costs[cur];
+      const btn = document.createElement("button");
+      btn.className = "build-option";
+      btn.dataset.upStat = u.id;
+      btn.disabled = maxed || cmd.bolts < cost;
+      btn.innerHTML = `
+        <span class="build-icon">${u.icon}</span>
+        <div class="build-info">
+          <div class="build-name">
+            <span class="shop-up-label">${u.name} (${cur}/${u.maxLv})</span>
+            <span class="build-cost">${maxed ? "MAX" : cost + " ⚙"}</span>
+          </div>
+          <div class="build-desc">${u.desc}</div>
+        </div>`;
+      btn.onclick = () => {
+        dispatchAction("buy_upgrade", { stat: u.id });
+        setTimeout(renderShopContents, 90);
+      };
+      upGrid.appendChild(btn);
+    });
+
+    const callGrid = $("shop-calls-grid");
+    callGrid.innerHTML = "";
+    Object.values(ns.SHOP.calls).forEach((c) => {
+      const cd = (cmd.callCds && cmd.callCds[c.id]) || 0;
+      const btn = document.createElement("button");
+      btn.className = "build-option";
+      btn.dataset.callId = c.id;
+      btn.disabled = cd > 0 || cmd.bolts < c.cost;
+      btn.innerHTML = `
+        <span class="build-icon">${c.icon}</span>
+        <div class="build-info">
+          <div class="build-name">
+            <span>${c.name}</span>
+            <span class="build-cost">${cd > 0 ? Math.ceil(cd) + "s" : c.cost + " ⚙"}</span>
+          </div>
+          <div class="build-desc">${c.desc}</div>
+        </div>`;
+      btn.onclick = () => {
+        const a = isTouchMode ? engine.findAutoAimAngle(cmd) : cmd.angle;
+        const tx = isTouchMode ? cmd.x + Math.cos(a) * 260 : input.worldMouseX;
+        const ty = isTouchMode ? cmd.y + Math.sin(a) * 260 : input.worldMouseY;
+        dispatchAction("buy_call", { callId: c.id, tx, ty });
+        closeShop();
+      };
+      callGrid.appendChild(btn);
+    });
+  }
+
   // --- RADIAL BUILD MENU ---
   function openRadial(pad) {
     if (!engine || !pad) return;
+    closeShop();
     radialPad = pad;
     input.radialOpen = true;
     input.mouseDown = false;
@@ -443,7 +527,7 @@
 
   function closeRadial() {
     radialPad = null;
-    input.radialOpen = false;
+    if (!shopOpen) input.radialOpen = false;
     $("radial-menu").classList.add("hidden");
   }
 
@@ -457,20 +541,22 @@
     const st = radialPad.structure;
     if (st) {
       const def = ns.STRUCTURES[st.type];
-      $("radial-title").textContent = st.level >= 2 ? def.lv2Name : def.name;
-      $("radial-sub").textContent = `${radialPad.sector.name} · Vida ${Math.ceil(st.hp)}/${st.maxHp}`;
+      $("radial-title").textContent = st.level >= 3 ? def.lv3Name : st.level === 2 ? def.lv2Name : def.name;
+      $("radial-sub").textContent = `${radialPad.sector.name} · Nv${st.level} · Vida ${Math.ceil(st.hp)}/${st.maxHp}`;
 
-      if (st.level < 2 && st.built) {
-        const upCost = engine.getStructureCost(st.type, cmd, true);
+      if (st.level < 3 && st.built) {
+        const nextLv = st.level + 1;
+        const upCost = engine.getStructureCost(st.type, cmd, nextLv);
+        const nextName = nextLv === 3 ? def.lv3Name : def.lv2Name;
         const btn = document.createElement("button");
         btn.className = "build-option";
         btn.dataset.cost = String(upCost);
         btn.disabled = cmd.bolts < upCost;
         btn.innerHTML = `
-          <span class="build-icon">⬆</span>
+          <span class="build-icon">${nextLv === 3 ? "⭐" : "⬆"}</span>
           <div class="build-info">
-            <div class="build-name"><span>Mejorar: ${def.lv2Name}</span><span class="build-cost">${upCost} ⚙</span></div>
-            <div class="build-desc">Aumenta blindaje, potencia y efectos (Nivel 2).</div>
+            <div class="build-name"><span>Mejorar: ${nextName}</span><span class="build-cost">${upCost} ⚙</span></div>
+            <div class="build-desc">${nextLv === 3 ? "Mejora Élite Nivel 3 (máxima potencia y resistencia)." : "Aumenta blindaje, potencia y efectos (Nivel 2)."}</div>
           </div>`;
         btn.onclick = () => { dispatchAction("upgrade", { padIdx: radialPad.idx }); closeRadial(); };
         grid.appendChild(btn);
@@ -589,8 +675,11 @@
     $("ui-ally-hq").style.width = `${(engine.hqs.ally.hp / engine.hqs.ally.maxHp) * 100}%`;
     $("ui-enemy-hq").style.width = `${(engine.hqs.enemy.hp / engine.hqs.enemy.maxHp) * 100}%`;
 
-    $("ui-cmd-hp").style.width = `${Math.max(0, (cmd.hp / cmd.maxHp) * 100)}%`;
-    $("ui-cmd-hp-text").textContent = `${Math.max(0, Math.ceil(cmd.hp))} / ${cmd.maxHp}`;
+    const hpRatio = Math.max(0, cmd.hp / Math.max(1, cmd.maxHp));
+    const hpEl = $("ui-cmd-hp");
+    hpEl.style.width = `${hpRatio * 100}%`;
+    hpEl.style.background = hpRatio < 0.32 ? "#dc2626" : hpRatio < 0.62 ? "#eab308" : "#16a34a";
+    $("ui-cmd-hp-text").textContent = `${Math.max(0, Math.ceil(cmd.hp))}/${cmd.maxHp}`;
 
     $("cd-dash").style.transform = `scaleY(${cmd.dashCd / 2.8})`;
     $("ab-dash").classList.toggle("ready", cmd.dashCd <= 0);
@@ -607,7 +696,6 @@
       $("t-build").classList.toggle("hidden", !(nearestPad && cmd.alive && !input.radialOpen));
       $("t-dash").style.opacity = cmd.dashCd <= 0 ? "1" : "0.55";
       $("t-rally").style.opacity = cmd.rallyCd <= 0 ? "1" : "0.55";
-      $("t-drop").style.opacity = (cmd.reinforceCd <= 0 && cmd.bolts >= ns.WORLD.reinforceCost) ? "1" : "0.55";
     }
 
     const respawnEl = $("respawn-banner");
@@ -634,6 +722,29 @@
       $("radial-grid").querySelectorAll("button[data-cost]").forEach((btn) => {
         const cost = Number(btn.dataset.cost);
         if (!Number.isNaN(cost) && cost > 0) btn.disabled = cmd.bolts < cost;
+      });
+    }
+    if (shopOpen) {
+      $("shop-bolts-sub").textContent = `Tus Bonos: ${Math.floor(cmd.bolts)} ⚙`;
+      $("shop-upgrades-grid").querySelectorAll("button[data-up-stat]").forEach((btn) => {
+        const u = ns.SHOP.upgrades[btn.dataset.upStat];
+        if (!u) return;
+        const cur = (cmd.up && cmd.up[u.id[0]]) || 0;
+        const maxed = cur >= u.maxLv;
+        const cost = maxed ? 0 : u.costs[cur];
+        btn.disabled = maxed || cmd.bolts < cost;
+        const lbl = btn.querySelector(".shop-up-label");
+        const cst = btn.querySelector(".build-cost");
+        if (lbl) lbl.textContent = `${u.name} (${cur}/${u.maxLv})`;
+        if (cst) cst.textContent = maxed ? "MAX" : `${cost} ⚙`;
+      });
+      $("shop-calls-grid").querySelectorAll("button[data-call-id]").forEach((btn) => {
+        const c = ns.SHOP.calls[btn.dataset.callId];
+        if (!c) return;
+        const cd = (cmd.callCds && cmd.callCds[c.id]) || 0;
+        btn.disabled = cd > 0 || cmd.bolts < c.cost;
+        const cst = btn.querySelector(".build-cost");
+        if (cst) cst.textContent = cd > 0 ? `${Math.ceil(cd)}s` : `${c.cost} ⚙`;
       });
     }
   }
@@ -707,6 +818,10 @@
       const a = engine.findAutoAimAngle(cmd);
       dispatchAction("rally", { tx: cmd.x + Math.cos(a) * 260, ty: cmd.y + Math.sin(a) * 260 });
     });
+    $("t-shop").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (shopOpen) closeShop(); else openShop();
+    });
     $("t-ult").addEventListener("pointerdown", (e) => {
       e.preventDefault();
       const cmd = engine && engine.getLocalCommander();
@@ -714,7 +829,6 @@
       const a = engine.findAutoAimAngle(cmd);
       dispatchAction("ult", { tx: cmd.x + Math.cos(a) * 240, ty: cmd.y + Math.sin(a) * 240 });
     });
-    $("t-drop").addEventListener("pointerdown", (e) => { e.preventDefault(); dispatchAction("reinforce"); });
   }
 
   // --- DESKTOP INPUT LISTENERS ---
@@ -727,11 +841,18 @@
 
     if (e.code === "Escape") {
       if (!$("howto-screen").classList.contains("hidden")) { closeHowTo(); return; }
+      if (shopOpen) { closeShop(); return; }
       if (input.radialOpen) closeRadial();
       else togglePause();
       return;
     }
     if (paused) return;
+
+    if (e.code === "KeyB") {
+      if (shopOpen) closeShop();
+      else openShop();
+      return;
+    }
 
     if (e.code === "Space") {
       e.preventDefault();
@@ -883,6 +1004,8 @@
   // --- HUD & MODAL BUTTONS ---
   $("btn-start").addEventListener("click", startSoloMatch);
   $("radial-close").addEventListener("click", closeRadial);
+  $("btn-shop").addEventListener("click", () => { if (shopOpen) closeShop(); else openShop(); });
+  $("shop-close").addEventListener("click", closeShop);
   $("btn-pause").addEventListener("click", togglePause);
   $("btn-resume").addEventListener("click", togglePause);
   $("btn-restart").addEventListener("click", () => {
@@ -939,6 +1062,7 @@
   function backToMenu(openFamilyTab = false) {
     paused = false;
     closeRadial();
+    closeShop();
     engine = null;
     if (menuAudioUnlocked) ns.Audio.setMode("menu");
     else ns.Audio.setMode("silent");

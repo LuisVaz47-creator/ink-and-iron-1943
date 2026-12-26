@@ -25,12 +25,13 @@
       <div class="hud-card hud-currency">
         <span class="coin-icon" aria-hidden="true">⚙</span>
         <div>
-          <div class="hud-label">BONOS DE LATÓN</div>
+          <div class="hud-label">BONOS</div>
           <div class="hud-value">
-            <span id="ui-bolts">240</span>
-            <span id="ui-income" class="income-tag">+12/s</span>
+            <span id="ui-bolts">220</span>
+            <span id="ui-income" class="income-tag">+8/s</span>
           </div>
         </div>
+        <button id="btn-shop" type="button" class="ink-btn primary small shop-trigger" title="Tienda Táctica de Campo (Tecla B)">🛒 <span class="desktop-only">TIENDA (B)</span></button>
       </div>
 
       <div class="hud-center-cluster">
@@ -129,14 +130,14 @@
       <!-- Right Action Buttons (Auto-Aim Fire + Build + Abilities) -->
       <div class="touch-actions">
         <div class="touch-mini-arc">
+          <button id="t-shop" type="button" class="touch-btn mini shop-t" aria-label="Tienda Táctica">
+            <span>🛒</span><small>Tienda</small>
+          </button>
           <button id="t-dash" type="button" class="touch-btn mini" aria-label="Esquive">
             <span>💨</span><small>Esquive</small>
           </button>
           <button id="t-rally" type="button" class="touch-btn mini" aria-label="Silbato">
             <span>📣</span><small>Silbato</small>
-          </button>
-          <button id="t-drop" type="button" class="touch-btn mini" aria-label="Refuerzo">
-            <span>🪂</span><small>180⚙</small>
           </button>
           <button id="t-ult" type="button" class="touch-btn mini ult" aria-label="Suprema">
             <span>★</span><small id="t-ult-pct">20%</small>
@@ -161,6 +162,19 @@
       </div>
       <div id="radial-grid" class="radial-grid"></div>
       <button id="radial-close" class="ink-btn small full">Cerrar (Esc / E)</button>
+    </div>
+
+    <!-- TACTICAL FIELD SHOP MODAL (Commander Upgrades + Consumable Strikes) -->
+    <div id="shop-menu" class="hidden" role="dialog" aria-label="Tienda Táctica de Campo">
+      <div class="radial-header">
+        <div class="radial-title">🛒 TIENDA TÁCTICA DE CAMPO</div>
+        <div id="shop-bolts-sub" class="radial-sub">Bonos: 220 ⚙</div>
+      </div>
+      <div class="shop-section-title">MEJORAS DE TU COMANDANTE (PERMANENTES)</div>
+      <div id="shop-upgrades-grid" class="shop-grid-3"></div>
+      <div class="shop-section-title" style="margin-top:9px;">APOYOS TÁCTICOS EN EL CAMPO</div>
+      <div id="shop-calls-grid" class="radial-grid"></div>
+      <button id="shop-close" class="ink-btn small full">Cerrar Tienda (Esc / B)</button>
     </div>
 
     <!-- RESPAWN OVERLAY -->

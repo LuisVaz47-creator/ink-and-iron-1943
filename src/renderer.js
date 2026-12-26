@@ -79,17 +79,20 @@ window.InkIron = window.InkIron || {};
       g.fillStyle = pat;
       g.fillRect(0, 0, W, H);
 
-      // Bake roads once (zero per-frame dashed path stroking!)
+      // DISTINCT BIOME LANDMARKS (Pre-baked once -> 0 FPS overhead!)
+      this._bakeBiomeTerrain(g, engine, W, H);
+
+      // Bake roads once
       g.save();
       g.strokeStyle = engine.mapDef.roadTint;
       g.lineCap = "round";
       g.lineJoin = "round";
-      g.lineWidth = W > 3000 ? 128 : 108;
+      g.lineWidth = W > 3000 ? 124 : 104;
       this._traceRoadPaths(g, W, H);
       g.stroke();
 
       g.strokeStyle = "rgba(23, 21, 18, 0.24)";
-      g.lineWidth = W > 3000 ? 134 : 114;
+      g.lineWidth = W > 3000 ? 130 : 110;
       g.setLineDash([18, 12]);
       this._traceRoadPaths(g, W, H);
       g.stroke();
@@ -102,15 +105,175 @@ window.InkIron = window.InkIron || {};
       g.stroke();
       g.restore();
 
+      // Biome overlay features drawn OVER roads (bridges, rail ties, craters, plazas)
+      this._bakeBiomeOverlays(g, engine, W, H);
+
       // Comic panel border
       g.strokeStyle = INK;
       g.lineWidth = 10;
       g.strokeRect(8, 8, W - 16, H - 16);
 
-      // Bake static scenery buildings / pines / harbor crates
+      // Bake static scenery buildings / pines / harbor cranes
       this._drawDecor(g, engine);
 
       this.mapCache = off;
+    }
+
+    _bakeBiomeTerrain(g, engine, W, H) {
+      const kind = engine.mapDef.decorType;
+      g.save();
+      if (kind === "grandriver") {
+        // Meandering ink-blue WWII river cutting North->South with central Island!
+        g.fillStyle = "#9fb7c4";
+        g.strokeStyle = INK;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(W * 0.5 - 125, 0);
+        g.bezierCurveTo(W * 0.5 - 210, H * 0.3, W * 0.5 - 90, H * 0.7, W * 0.5 - 140, H);
+        g.lineTo(W * 0.5 + 140, H);
+        g.bezierCurveTo(W * 0.5 + 90, H * 0.7, W * 0.5 + 210, H * 0.3, W * 0.5 + 125, 0);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        // Water ripple ink lines
+        g.strokeStyle = "rgba(23,21,18,0.22)";
+        g.lineWidth = 2;
+        for (let y = 70; y < H; y += 95) {
+          g.beginPath();
+          g.moveTo(W * 0.5 - 75, y);
+          g.quadraticCurveTo(W * 0.5, y + 12, W * 0.5 + 75, y);
+          g.stroke();
+        }
+        // Central stone island "Isla del Reloj"
+        g.fillStyle = "#dfd2b0";
+        g.strokeStyle = INK;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.ellipse(W * 0.5, H * 0.5, 250, 215, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      } else if (kind === "town") {
+        // Golden ink-hatched French wheat fields along outer flanks
+        const fields = [[220, 60, 420, 200], [1740, 60, 440, 200], [220, H - 260, 420, 200], [1740, H - 260, 440, 200]];
+        for (const [fx, fy, fw, fh] of fields) {
+          g.fillStyle = "#dfc682";
+          g.strokeStyle = INK;
+          g.lineWidth = 3;
+          g.fillRect(fx, fy, fw, fh);
+          g.strokeRect(fx, fy, fw, fh);
+          g.strokeStyle = "rgba(120, 86, 28, 0.35)";
+          g.lineWidth = 2;
+          for (let lx = fx + 14; lx < fx + fw; lx += 16) {
+            g.beginPath(); g.moveTo(lx, fy + 6); g.lineTo(lx, fy + fh - 6); g.stroke();
+          }
+        }
+      } else if (kind === "snow") {
+        // Frozen cracked ice lake right under center & flanks!
+        g.fillStyle = "#cfe2ec";
+        g.strokeStyle = INK;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.ellipse(W * 0.5, H * 0.5, 340, 235, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        // Hand-inked ice cracks & frosty shine
+        g.strokeStyle = "rgba(255,255,255,0.65)";
+        g.lineWidth = 6;
+        g.beginPath(); g.moveTo(W * 0.5 - 160, H * 0.5 - 80); g.lineTo(W * 0.5 - 40, H * 0.5 - 140); g.stroke();
+        g.strokeStyle = "rgba(37, 74, 102, 0.45)";
+        g.lineWidth = 2.2;
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6;
+          g.beginPath();
+          g.moveTo(W * 0.5, H * 0.5);
+          g.lineTo(W * 0.5 + Math.cos(a) * 140, H * 0.5 + Math.sin(a) * 90);
+          g.lineTo(W * 0.5 + Math.cos(a + 0.25) * 260, H * 0.5 + Math.sin(a + 0.25) * 170);
+          g.stroke();
+        }
+      } else if (kind === "harbor") {
+        // Deep noir harbor ocean strips along North & South piers
+        g.fillStyle = "#485966";
+        g.fillRect(0, 0, W, 168);
+        g.fillRect(0, H - 168, W, 168);
+        // Wooden dock pier edge planks
+        g.fillStyle = "#96856c";
+        g.strokeStyle = INK;
+        g.lineWidth = 3.5;
+        g.fillRect(0, 152, W, 24); g.strokeRect(0, 152, W, 24);
+        g.fillRect(0, H - 176, W, 24); g.strokeRect(0, H - 176, W, 24);
+        // Docked vintage ink cargo ships along top & bottom harbor water!
+        const ships = [[460, 78], [1560, 78], [760, H - 78], [1860, H - 78]];
+        for (const [sx, sy] of ships) {
+          g.fillStyle = "#6c757d";
+          g.beginPath();
+          g.moveTo(sx - 135, sy - 34);
+          g.lineTo(sx + 105, sy - 34);
+          g.lineTo(sx + 150, sy);
+          g.lineTo(sx + 105, sy + 34);
+          g.lineTo(sx - 135, sy + 34);
+          g.closePath();
+          g.fill(); g.stroke();
+          g.fillStyle = "#b0a695";
+          g.fillRect(sx - 85, sy - 20, 62, 40); g.strokeRect(sx - 85, sy - 20, 62, 40);
+          g.fillStyle = "#2b2824";
+          g.beginPath(); g.arc(sx - 55, sy, 11, 0, Math.PI * 2); g.fill();
+        }
+      }
+      g.restore();
+    }
+
+    _bakeBiomeOverlays(g, engine, W, H) {
+      const kind = engine.mapDef.decorType;
+      g.save();
+      // Shell craters across battlefields for authentic WWII grime
+      const craters = [[W * 0.34, H * 0.42], [W * 0.66, H * 0.58], [W * 0.43, H * 0.72], [W * 0.57, H * 0.28]];
+      for (const [cx, cy] of craters) {
+        g.fillStyle = "rgba(23,21,18,0.16)";
+        g.beginPath(); g.ellipse(cx, cy, 34, 24, 0.2, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = "rgba(23,21,18,0.35)"; g.lineWidth = 2; g.stroke();
+      }
+
+      if (kind === "grandriver") {
+        // 3 Arched Stone Bridges with heavy side parapets over the river
+        const bridgeYs = [360, 1020, 1680];
+        for (const by of bridgeYs) {
+          g.fillStyle = "#b8ab8c";
+          g.strokeStyle = INK;
+          g.lineWidth = 3.5;
+          g.fillRect(W * 0.5 - 165, by - 72, 330, 14); g.strokeRect(W * 0.5 - 165, by - 72, 330, 14);
+          g.fillRect(W * 0.5 - 165, by + 58, 330, 14); g.strokeRect(W * 0.5 - 165, by + 58, 330, 14);
+        }
+      } else if (kind === "town") {
+        // Vintage Clocktower compass mosaic in the central town square!
+        g.strokeStyle = "rgba(23,21,18,0.28)";
+        g.lineWidth = 3;
+        g.beginPath(); g.arc(W * 0.5, H * 0.5, 165, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(W * 0.5, H * 0.5, 118, 0, Math.PI * 2); g.stroke();
+        for (let i = 0; i < 12; i++) {
+          const a = (Math.PI * 2 * i) / 12;
+          g.beginPath();
+          g.moveTo(W * 0.5 + Math.cos(a) * 124, H * 0.5 + Math.sin(a) * 124);
+          g.lineTo(W * 0.5 + Math.cos(a) * 158, H * 0.5 + Math.sin(a) * 158);
+          g.stroke();
+        }
+      } else if (kind === "harbor") {
+        // Steel harbor railroad tracks running across docks!
+        for (const ry of [430, H - 430]) {
+          g.strokeStyle = "rgba(23,21,18,0.45)";
+          g.lineWidth = 3;
+          g.beginPath(); g.moveTo(160, ry - 9); g.lineTo(W - 160, ry - 9); g.stroke();
+          g.beginPath(); g.moveTo(160, ry + 9); g.lineTo(W - 160, ry + 9); g.stroke();
+          g.lineWidth = 4;
+          for (let rx = 180; rx < W - 180; rx += 26) {
+            g.beginPath(); g.moveTo(rx, ry - 14); g.lineTo(rx, ry + 14); g.stroke();
+          }
+        }
+        // Subtle noir searchlight beams baked on wet dock floor
+        g.fillStyle = "rgba(255, 240, 185, 0.10)";
+        g.beginPath(); g.moveTo(870, 660); g.lineTo(1060, 420); g.lineTo(1140, 520); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(1530, 660); g.lineTo(1340, 900); g.lineTo(1260, 800); g.closePath(); g.fill();
+      }
+      g.restore();
     }
 
     screenToWorld(sx, sy, engine) {
@@ -170,6 +333,7 @@ window.InkIron = window.InkIron || {};
         this._drawSupplyDrops(ctx, engine, view);
         this._drawProjectiles(ctx, engine, view);
         this._drawSmokeZones(ctx, engine, view);
+        this._drawBombers(ctx, engine, view);
         this._drawParticles(ctx, engine, view);
         this._drawPopTexts(ctx, engine, view);
         if (showCrosshair) this._drawCrosshairHint(ctx, engine, worldMouse);
@@ -230,7 +394,7 @@ window.InkIron = window.InkIron || {};
         ctx.lineWidth = 2.6;
         ctx.strokeStyle = INK;
 
-        if (d.kind === "town") {
+        if (d.kind === "town" || d.kind === "grandriver") {
           ctx.fillStyle = "rgba(23,21,18,0.16)";
           ctx.fillRect(-34, -18, 76, 52);
           ctx.fillStyle = "#c9ba98";
@@ -244,38 +408,30 @@ window.InkIron = window.InkIron || {};
           ctx.fillRect(-4, 5, 11, 13);
           ctx.fillRect(18, 5, 10, 13);
         } else if (d.kind === "snow") {
-          ctx.fillStyle = "rgba(23,21,18,0.15)";
-          ctx.beginPath();
-          ctx.ellipse(5, 10, 30, 14, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#485148";
-          ctx.beginPath();
-          ctx.moveTo(0, -34);
-          ctx.lineTo(26, 10);
-          ctx.lineTo(-26, 10);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = "#f4f4ef";
-          ctx.beginPath();
-          ctx.moveTo(0, -34);
-          ctx.lineTo(13, -12);
-          ctx.lineTo(0, -16);
-          ctx.lineTo(-13, -12);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+          // Cluster of 2 snowy ink evergreens!
+          for (const [ox, oy, sc] of [[0, 0, 1], [-22, 12, 0.78]]) {
+            ctx.save();
+            ctx.translate(ox, oy);
+            ctx.scale(sc, sc);
+            ctx.fillStyle = "rgba(23,21,18,0.15)";
+            ctx.beginPath(); ctx.ellipse(5, 10, 30, 14, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#3f4f44";
+            ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(26, 10); ctx.lineTo(-26, 10); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#f7fafc";
+            ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(13, -12); ctx.lineTo(0, -16); ctx.lineTo(-13, -12); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
         } else {
+          // Harbor gantry crane & shipping container
           ctx.fillStyle = "rgba(23,21,18,0.18)";
           ctx.fillRect(-32, -16, 70, 40);
-          ctx.fillStyle = "#9c998a";
+          ctx.fillStyle = "#8a949c";
           ctx.fillRect(-38, -22, 70, 40);
           ctx.strokeRect(-38, -22, 70, 40);
           for (let rx = -26; rx <= 22; rx += 12) {
-            ctx.beginPath();
-            ctx.moveTo(rx, -22);
-            ctx.lineTo(rx, 18);
-            ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(rx, -22); ctx.lineTo(rx, 18); ctx.stroke();
           }
         }
         ctx.restore();
@@ -488,6 +644,15 @@ window.InkIron = window.InkIron || {};
           else ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 23);
         }
         ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // White armband + crisp Red Cross on Medics!
+      if (isMedicUnit) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(0, -16, 4.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(-1.2, -19, 2.4, 6);
+        ctx.fillRect(-3, -17.2, 6, 2.4);
+      }
         ctx.fillStyle = teamCol;
         ctx.fillRect(-12, -5, 24, 10); ctx.strokeRect(-12, -5, 24, 10);
       } else if (st.type === "artillery") {
@@ -506,13 +671,14 @@ window.InkIron = window.InkIron || {};
       ctx.restore();
 
       if (st.level >= 2) {
-        ctx.font = "bold 13px sans-serif";
+        const stars = st.level >= 3 ? "★★★" : "★★";
+        ctx.font = "bold 12px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillStyle = "#ffd24c";
+        ctx.fillStyle = st.level >= 3 ? "#fff29c" : "#ffd24c";
         ctx.strokeStyle = INK;
         ctx.lineWidth = 3;
-        ctx.strokeText("★★", 0, -24);
-        ctx.fillText("★★", 0, -24);
+        ctx.strokeText(stars, 0, -24);
+        ctx.fillText(stars, 0, -24);
       }
       if (st.built && !st.powered) {
         ctx.font = "bold 11px 'Courier New', monospace";
@@ -717,6 +883,19 @@ window.InkIron = window.InkIron || {};
         ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 3; ctx.stroke();
       }
 
+      // Medic Healing Aura (Doc Pip Commander OR Field Medic Squad Soldier!)
+      const isMedicUnit = u.role === "medic" || (isCmd && u.faction && u.faction.stats.healAura > 0);
+      if (isMedicUnit) {
+        const rad = isCmd ? u.faction.stats.healAura : 120;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(34, 197, 94, 0.06)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(22, 163, 74, 0.32)";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+
       if (isCmd) {
         ctx.beginPath(); ctx.arc(0, 4, 24, 0, Math.PI * 2);
         ctx.strokeStyle = isMe ? "#ffd24c" : teamCol;
@@ -766,6 +945,15 @@ window.InkIron = window.InkIron || {};
         ctx.arc(0, -13, 9.5, Math.PI, 0);
       }
       ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // White armband + crisp Red Cross on Medics!
+      if (isMedicUnit) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(0, -16, 4.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(-1.2, -19, 2.4, 6);
+        ctx.fillRect(-3, -17.2, 6, 2.4);
+      }
 
       ctx.save();
       ctx.rotate(u.angle);
@@ -955,15 +1143,56 @@ window.InkIron = window.InkIron || {};
       ctx.restore();
     }
 
+    _drawBombers(ctx, engine, view) {
+      if (!Array.isArray(engine.bombers) || engine.bombers.length === 0) return;
+      for (const b of engine.bombers) {
+        if (!this._inView(b.x, b.y, 140, view)) continue;
+        const teamCol = engine.getTeamColor(b.team);
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.angle);
+
+        // High-altitude shadow on ground below
+        ctx.fillStyle = "rgba(23,21,18,0.22)";
+        ctx.beginPath();
+        ctx.ellipse(18, 42, 48, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Twin-engine vintage WWII Cartoon Bomber silhouette!
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3;
+        // Wings
+        ctx.fillStyle = "#cfc3a4";
+        ctx.beginPath();
+        ctx.moveTo(10, -56); ctx.lineTo(24, -12); ctx.lineTo(24, 12); ctx.lineTo(10, 56);
+        ctx.lineTo(-10, 52); ctx.lineTo(-16, 12); ctx.lineTo(-16, -12); ctx.lineTo(-10, -52);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Fuselage
+        ctx.fillStyle = "#dfd5ba";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 42, 11, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        // Tail fin + faction wing roundels
+        ctx.fillStyle = teamCol;
+        ctx.fillRect(-44, -20, 12, 40); ctx.strokeRect(-44, -20, 12, 40);
+        ctx.beginPath(); ctx.arc(4, -32, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(4, 32, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Cockpit glass
+        ctx.fillStyle = "#93c5fd";
+        ctx.beginPath(); ctx.ellipse(22, 0, 9, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
     _drawSmallBar(ctx, x, y, w, ratio, color) {
+      // Sleek, uncluttered 4px health bar so battlefield stays readable!
       const clamped = Math.max(0, Math.min(1, ratio));
-      ctx.fillStyle = "#2b2824";
-      ctx.fillRect(x - w / 2, y, w, 6);
+      ctx.fillStyle = "rgba(23, 21, 18, 0.72)";
+      ctx.fillRect(x - w / 2, y, w, 4.5);
       ctx.fillStyle = color;
-      ctx.fillRect(x - w / 2 + 1, y + 1, (w - 2) * clamped, 4);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(x - w / 2, y, w, 6);
+      ctx.fillRect(x - w / 2 + 0.8, y + 0.8, (w - 1.6) * clamped, 2.9);
     }
 
     _drawMinimap(engine) {
