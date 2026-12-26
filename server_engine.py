@@ -1,0 +1,1396 @@
+"""
+INK & IRON: 1943 — Motor Autoritativo de Partida en Servidor (Python 3 stdlib)
+Corre la simulación 4v4 a 20 Hz directamente en el servidor para que NINGÚN jugador
+se trabe aunque alguien cambie de pestaña, bloquee su iPhone o tenga lag.
+"""
+
+import math
+import random
+import time
+
+WORLD_DEFAULTS = {
+    "matchDuration": 600.0,
+    "blitzDuration": 120.0,
+    "baseIncome": 12.0,
+    "startingBolts": 240.0,
+    "reinforceCost": 180.0,
+    "reinforceCooldown": 28.0,
+    "dominationHoldSec": 45.0,
+}
+
+TEAMS = {
+    "ally": {"id": "ally", "name": "Equipo Azul"},
+    "enemy": {"id": "enemy", "name": "Equipo Rojo"},
+}
+
+FACTIONS = {
+    "star": {
+        "id": "star", "name": "Brigada Estrella", "ultName": "Paracaidistas",
+        "cmdHp": 280, "cmdSpeed": 202, "fireRate": 0.16, "bulletDmg": 18, "bulletSpeed": 640,
+        "bulletSpread": 0.07, "bulletCount": 1, "bulletRange": 440,
+        "genCostMult": 0.8, "barracksRateMult": 0.85, "structHpMult": 1.0,
+        "buildSpeedMult": 1.0, "coinDropMult": 1.0, "waveSize": 3, "genTurret": False, "tankType": "sherman",
+    },
+    "iron": {
+        "id": "iron", "name": "Legión de Hierro", "ultName": "Mortero Pesado",
+        "cmdHp": 320, "cmdSpeed": 188, "fireRate": 0.34, "bulletDmg": 36, "bulletSpeed": 720,
+        "bulletSpread": 0.02, "bulletCount": 1, "bulletRange": 520,
+        "genCostMult": 1.0, "barracksRateMult": 1.0, "structHpMult": 1.25,
+        "buildSpeedMult": 1.0, "coinDropMult": 1.0, "waveSize": 3, "genTurret": False, "tankType": "tiger",
+    },
+    "winter": {
+        "id": "winter", "name": "Martillo Invernal", "ultName": "¡Carga Hurra!",
+        "cmdHp": 285, "cmdSpeed": 210, "fireRate": 0.27, "bulletDmg": 13, "bulletSpeed": 610,
+        "bulletSpread": 0.22, "bulletCount": 3, "bulletRange": 340,
+        "genCostMult": 1.0, "barracksRateMult": 0.95, "structHpMult": 0.95,
+        "buildSpeedMult": 1.05, "coinDropMult": 1.35, "waveSize": 4, "genTurret": False, "tankType": "katyusha",
+    },
+    "fog": {
+        "id": "fog", "name": "Guardia de la Niebla", "ultName": "Niebla Londres",
+        "cmdHp": 295, "cmdSpeed": 196, "fireRate": 0.40, "bulletDmg": 42, "bulletSpeed": 800,
+        "bulletSpread": 0.01, "bulletCount": 1, "bulletRange": 560,
+        "genCostMult": 1.0, "barracksRateMult": 1.0, "structHpMult": 1.1,
+        "buildSpeedMult": 1.35, "coinDropMult": 1.0, "waveSize": 3, "genTurret": True, "tankType": "churchill",
+    },
+}
+
+STRUCTURES = {
+    "generator": {"cost": 100, "upgradeCost": 160, "buildTime": 3.2, "hp": 500, "lv2Hp": 820, "income": 18, "lv2Income": 34, "onlyGen": True},
+    "barracks": {"cost": 120, "upgradeCost": 190, "buildTime": 3.8, "hp": 560, "lv2Hp": 860, "spawnInterval": 13.5, "maxAlive": 6},
+    "turret": {"cost": 110, "upgradeCost": 170, "buildTime": 3.0, "hp": 480, "lv2Hp": 760, "range": 340, "lv2Range": 420, "fireRate": 0.32, "lv2FireRate": 0.72, "dmg": 15, "lv2Dmg": 44},
+    "factory": {"cost": 240, "upgradeCost": 280, "buildTime": 5.5, "hp": 680, "lv2Hp": 1060, "spawnInterval": 28.0, "maxAlive": 2},
+    "bunker": {"cost": 140, "upgradeCost": 170, "buildTime": 3.4, "hp": 920, "lv2Hp": 1420, "armorBonus": 0.30, "range": 310},
+    "artillery": {"cost": 300, "upgradeCost": 260, "buildTime": 6.0, "hp": 540, "lv2Hp": 840, "range": 1050, "fireRate": 12.5, "dmg": 110},
+}
+
+TANKS = {
+    "sherman": {"hp": 420, "speed": 88, "range": 270, "fireRate": 1.45, "dmg": 44, "splash": 42, "radius": 23, "burst": 1, "healAura": 0},
+    "tiger": {"hp": 640, "speed": 65, "range": 315, "fireRate": 2.1, "dmg": 78, "splash": 56, "radius": 27, "burst": 1, "healAura": 0},
+    "katyusha": {"hp": 310, "speed": 84, "range": 360, "fireRate": 2.6, "dmg": 26, "splash": 58, "radius": 22, "burst": 3, "healAura": 0},
+    "churchill": {"hp": 600, "speed": 68, "range": 250, "fireRate": 1.65, "dmg": 50, "splash": 40, "radius": 26, "burst": 1, "healAura": 135},
+}
+
+MAPS = {
+    "grandfront": {
+        "id": "grandfront", "name": "Gran Frente 1944 (Mapa 4v4)",
+        "width": 3600, "height": 2040, "hqHp": 8500, "shieldHp": 1150, "shieldCount": 3, "dominationTarget": 8,
+        "sectors": [
+            {"id": "base_ally_n", "name": "Base Norte Azul", "x": 640, "y": 610, "owner": "ally", "lane": "north", "pads": [(-95, -85, True), (90, -85, False), (90, 85, False)]},
+            {"id": "base_ally_s", "name": "Base Sur Azul", "x": 640, "y": 1430, "owner": "ally", "lane": "south", "pads": [(-95, 85, True), (90, -85, False), (90, 85, False)]},
+            {"id": "west_n", "name": "Puente Noroeste", "x": 1280, "y": 360, "owner": "neutral", "lane": "north", "pads": [(0, -88, True), (-105, 60, False), (105, 60, False)]},
+            {"id": "west_mid", "name": "Bulevar Oeste", "x": 1220, "y": 1020, "owner": "neutral", "lane": "mid", "pads": [(-95, 0, True), (75, -85, False), (75, 85, False)]},
+            {"id": "west_s", "name": "Trinchera Suroeste", "x": 1280, "y": 1680, "owner": "neutral", "lane": "south", "pads": [(0, 88, True), (-105, -60, False), (105, -60, False)]},
+            {"id": "center", "name": "Gran Plaza 1944", "x": 1800, "y": 1020, "owner": "neutral", "lane": "mid", "isCenter": True, "pads": [(0, -112, True), (-120, 0, False), (120, 0, False), (0, 112, False)]},
+            {"id": "east_n", "name": "Puente Noreste", "x": 2320, "y": 360, "owner": "neutral", "lane": "north", "pads": [(0, -88, True), (-105, 60, False), (105, 60, False)]},
+            {"id": "east_mid", "name": "Bulevar Este", "x": 2380, "y": 1020, "owner": "neutral", "lane": "mid", "pads": [(95, 0, True), (-75, -85, False), (-75, 85, False)]},
+            {"id": "east_s", "name": "Trinchera Sureste", "x": 2320, "y": 1680, "owner": "neutral", "lane": "south", "pads": [(0, 88, True), (-105, -60, False), (105, -60, False)]},
+            {"id": "base_enemy_n", "name": "Base Norte Roja", "x": 2960, "y": 610, "owner": "enemy", "lane": "north", "pads": [(95, -85, True), (-90, -85, False), (-90, 85, False)]},
+            {"id": "base_enemy_s", "name": "Base Sur Roja", "x": 2960, "y": 1430, "owner": "enemy", "lane": "south", "pads": [(95, 85, True), (-90, -85, False), (-90, 85, False)]},
+        ],
+    },
+    "clocktower": {
+        "id": "clocktower", "name": "Plaza del Reloj (1943)",
+        "width": 2400, "height": 1320, "hqHp": 4500, "shieldHp": 950, "shieldCount": 2, "dominationTarget": 5,
+        "sectors": [
+            {"id": "base_ally", "name": "Patio Aliado", "x": 540, "y": 660, "owner": "ally", "lane": "mid", "pads": [(-95, -85, True), (85, -90, False), (85, 90, False)]},
+            {"id": "north", "name": "Ruinas Norte", "x": 1200, "y": 275, "owner": "neutral", "lane": "north", "pads": [(0, -85, True), (-105, 55, False), (105, 55, False)]},
+            {"id": "center", "name": "Plaza del Reloj", "x": 1200, "y": 660, "owner": "neutral", "lane": "mid", "isCenter": True, "pads": [(0, -105, True), (-115, 0, False), (115, 0, False), (0, 105, False)]},
+            {"id": "south", "name": "Trincheras Sur", "x": 1200, "y": 1045, "owner": "neutral", "lane": "south", "pads": [(0, 85, True), (-105, -55, False), (105, -55, False)]},
+            {"id": "flank_ally", "name": "Puesto Oeste", "x": 850, "y": 400, "owner": "neutral", "lane": "north", "pads": [(-80, -65, True), (85, 55, False)]},
+            {"id": "flank_enemy", "name": "Puesto Este", "x": 1550, "y": 920, "owner": "neutral", "lane": "south", "pads": [(80, 65, True), (-85, -55, False)]},
+            {"id": "base_enemy", "name": "Patio Rival", "x": 1860, "y": 660, "owner": "enemy", "lane": "mid", "pads": [(95, -85, True), (-85, -90, False), (-85, 90, False)]},
+        ],
+    },
+    "snowforest": {
+        "id": "snowforest", "name": "Bosque de Tinta Blanca",
+        "width": 2400, "height": 1320, "hqHp": 4500, "shieldHp": 950, "shieldCount": 2, "dominationTarget": 5,
+        "sectors": [
+            {"id": "base_ally", "name": "Campamento Oeste", "x": 520, "y": 660, "owner": "ally", "lane": "mid", "pads": [(-90, 80, True), (90, -80, False), (90, 80, False)]},
+            {"id": "north", "name": "Puente Norte", "x": 1200, "y": 250, "owner": "neutral", "lane": "north", "pads": [(0, -80, True), (-110, 50, False), (110, 50, False)]},
+            {"id": "center", "name": "Cruce Helado", "x": 1200, "y": 660, "owner": "neutral", "lane": "mid", "isCenter": True, "pads": [(0, -105, True), (-115, 0, False), (115, 0, False), (0, 105, False)]},
+            {"id": "south", "name": "Puente Sur", "x": 1200, "y": 1070, "owner": "neutral", "lane": "south", "pads": [(0, 80, True), (-110, -50, False), (110, -50, False)]},
+            {"id": "flank_ally", "name": "Cabaña Pinos", "x": 840, "y": 920, "owner": "neutral", "lane": "south", "pads": [(-80, 60, True), (85, -55, False)]},
+            {"id": "flank_enemy", "name": "Búnker Abeto", "x": 1560, "y": 400, "owner": "neutral", "lane": "north", "pads": [(80, -60, True), (-85, 55, False)]},
+            {"id": "base_enemy", "name": "Campamento Este", "x": 1880, "y": 660, "owner": "enemy", "lane": "mid", "pads": [(90, 80, True), (-90, -80, False), (-90, 80, False)]},
+        ],
+    },
+    "harbor44": {
+        "id": "harbor44", "name": "Muelle 44 (Nocturno)",
+        "width": 2400, "height": 1320, "hqHp": 4500, "shieldHp": 950, "shieldCount": 2, "dominationTarget": 5,
+        "sectors": [
+            {"id": "base_ally", "name": "Dársena Oeste", "x": 540, "y": 660, "owner": "ally", "lane": "mid", "pads": [(-90, -85, True), (85, -85, False), (85, 85, False)]},
+            {"id": "north", "name": "Grúa Norte", "x": 1200, "y": 280, "owner": "neutral", "lane": "north", "pads": [(0, -85, True), (-105, 55, False), (105, 55, False)]},
+            {"id": "center", "name": "Aduana Central", "x": 1200, "y": 660, "owner": "neutral", "lane": "mid", "isCenter": True, "pads": [(0, -105, True), (-115, 0, False), (115, 0, False), (0, 105, False)]},
+            {"id": "south", "name": "Almacén Sur", "x": 1200, "y": 1040, "owner": "neutral", "lane": "south", "pads": [(0, 85, True), (-105, -55, False), (105, -55, False)]},
+            {"id": "flank_ally", "name": "Faro Oeste", "x": 870, "y": 660, "owner": "neutral", "lane": "mid", "pads": [(0, -85, True), (0, 85, False)]},
+            {"id": "flank_enemy", "name": "Faro Este", "x": 1530, "y": 660, "owner": "neutral", "lane": "mid", "pads": [(0, -85, True), (0, 85, False)]},
+            {"id": "base_enemy", "name": "Dársena Este", "x": 1860, "y": 660, "owner": "enemy", "lane": "mid", "pads": [(90, -85, True), (-85, -85, False), (-85, 85, False)]},
+        ],
+    },
+}
+
+FACTION_ORDER = ["star", "iron", "winter", "fog"]
+BOT_NAMES_ALLY = ["🤖 Sgt. Mac", "🤖 Cap. Pip", "🤖 Com. Katya", "🤖 Cabo Joe"]
+BOT_NAMES_ENEMY = ["🤖 Von Clank", "🤖 Barón Otto", "🤖 Cmdt. Ivan", "🤖 Mayor Rex"]
+LANE_ROLES = ["mid", "north", "south", "flex"]
+
+
+def dist(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+
+def clamp(v, lo, hi):
+    return lo if v < lo else (hi if v > hi else v)
+
+
+def angle_to(ax, ay, bx, by):
+    return math.atan2(by - ay, bx - ax)
+
+
+class ServerMatchEngine:
+    """Authoritative 4v4 simulation running cleanly in Python on the server."""
+
+    def __init__(self, map_id: str, difficulty: str, team_size: int, players: list[dict], match_duration: int = 600):
+        self.map_def = MAPS.get(map_id, MAPS["grandfront"])
+        self.world_w = self.map_def["width"]
+        self.world_h = self.map_def["height"]
+        self.difficulty = difficulty if difficulty in ("easy", "normal", "hard") else "normal"
+        self.team_size = team_size if team_size in (1, 2, 4) else 4
+        self.match_duration = float(match_duration) if match_duration in (300, 600, 900, 1200) else 600.0
+
+        self.time = 0.0
+        self.phase = 1
+        self.blitz = False
+        self.game_over = False
+        self.winner = None
+        self.win_reason = ""
+        self.domination_team = None
+        self.domination_timer = 0.0
+
+        self.income_rate = {"ally": 12, "enemy": 12}
+        self.supply_timer = 75.0
+        self.next_id = 1
+
+        self.pending_news: list[str] = []
+        self.pending_events: list[dict] = []  # explosions, pop texts, sfx cues
+        self.world_rev = 1
+        self.last_static_sent = 0.0
+
+        self.hqs = {}
+        self.shield_nodes = []
+        self.sectors = []
+        self.pads = []
+        self.commanders = []
+        self.commanders_by_id = {}
+        self.units = []
+        self.projectiles = []
+        self.coins = []
+        self.crates = []
+        self.supply_drops = []
+        self.smoke_zones = []
+        self.mortar_strikes = []
+        self.inputs: dict[str, dict] = {}
+
+        self._init_world(players)
+
+    def _id(self) -> int:
+        self.next_id += 1
+        return self.next_id
+
+    def _push_news(self, text: str):
+        self.pending_news.append(text)
+
+    def _push_event(self, kind: str, x: float, y: float, **extra):
+        if len(self.pending_events) < 24:
+            ev = {"k": kind, "x": round(x), "y": round(y)}
+            ev.update(extra)
+            self.pending_events.append(ev)
+
+    def _init_world(self, players: list[dict]):
+        W, H = self.world_w, self.world_h
+        hq_hp = self.map_def["hqHp"]
+        sh_hp = self.map_def["shieldHp"]
+        sh_cnt = self.map_def["shieldCount"]
+
+        self.hqs["ally"] = {"team": "ally", "x": 190.0, "y": H / 2.0, "radius": 66.0, "hp": float(hq_hp), "maxHp": hq_hp}
+        self.hqs["enemy"] = {"team": "enemy", "x": W - 190.0, "y": H / 2.0, "radius": 66.0, "hp": float(hq_hp), "maxHp": hq_hp}
+
+        sh_ys = [H * 0.28, H * 0.50, H * 0.72] if sh_cnt == 3 else [H / 2 - 155, H / 2 + 155]
+        for sy in sh_ys:
+            self.shield_nodes.append({"team": "ally", "x": 315.0, "y": float(sy), "radius": 26.0, "hp": float(sh_hp), "maxHp": sh_hp, "alive": True})
+            self.shield_nodes.append({"team": "enemy", "x": W - 315.0, "y": float(sy), "radius": 26.0, "hp": float(sh_hp), "maxHp": sh_hp, "alive": True})
+
+        for sdef in self.map_def["sectors"]:
+            sec = {
+                "id": sdef["id"], "name": sdef["name"], "lane": sdef.get("lane", "mid"),
+                "x": float(sdef["x"]), "y": float(sdef["y"]), "radius": 138.0, "captureRadius": 98.0,
+                "owner": sdef["owner"], "isCenter": bool(sdef.get("isCenter", False)),
+                "captureTeam": None if sdef["owner"] == "neutral" else sdef["owner"],
+                "captureProgress": 0.0 if sdef["owner"] == "neutral" else 1.0,
+                "powered": False, "armorBonus": 0.0, "pads": [],
+            }
+            for dx, dy, is_gen in sdef["pads"]:
+                pad = {
+                    "id": len(self.pads), "sector": sec,
+                    "x": sec["x"] + dx, "y": sec["y"] + dy,
+                    "isGen": is_gen, "radius": 30.0, "structure": None,
+                }
+                sec["pads"].append(pad)
+                self.pads.append(pad)
+            self.sectors.append(sec)
+
+        for sec in self.sectors:
+            if sec["owner"] in ("ally", "enemy"):
+                for p in sec["pads"]:
+                    if p["isGen"]:
+                        self._place_structure(p, "generator", sec["owner"], "star", instant=True)
+
+        # Build roster + auto-fill AI bots
+        ally_list = [dict(p, isBot=False) for p in players if p["team"] == "ally"][:self.team_size]
+        enemy_list = [dict(p, isBot=False) for p in players if p["team"] == "enemy"][:self.team_size]
+
+        bi = 0
+        while len(ally_list) < self.team_size:
+            ally_list.append({"id": f"bot_ally_{len(ally_list)+1}", "name": BOT_NAMES_ALLY[bi % 4], "team": "ally", "factionId": FACTION_ORDER[(len(ally_list)+bi) % 4], "isBot": True})
+            bi += 1
+        ei = 0
+        while len(enemy_list) < self.team_size:
+            enemy_list.append({"id": f"bot_enemy_{len(enemy_list)+1}", "name": BOT_NAMES_ENEMY[ei % 4], "team": "enemy", "factionId": FACTION_ORDER[(ei+1) % 4], "isBot": True})
+            ei += 1
+
+        for team, squad in (("ally", ally_list), ("enemy", enemy_list)):
+            cnt = len(squad)
+            spread = min(480.0, cnt * 110.0)
+            for idx, p in enumerate(squad):
+                fac = FACTIONS.get(p["factionId"], FACTIONS["star"])
+                sx = 390.0 if team == "ally" else W - 390.0
+                sy = H / 2.0 + (0.0 if cnt == 1 else ((idx / (cnt - 1)) - 0.5) * spread)
+                cmd = {
+                    "id": self._id(), "playerId": p["id"], "name": p["name"], "kind": "commander",
+                    "team": team, "factionId": fac["id"], "fac": fac, "isBot": bool(p["isBot"]),
+                    "laneBias": LANE_ROLES[idx % 4],
+                    "bolts": WORLD_DEFAULTS["startingBolts"], "reinforceCd": 0.0,
+                    "x": sx, "y": sy, "vx": 0.0, "vy": 0.0, "angle": 0.0 if team == "ally" else math.pi,
+                    "radius": 20.0, "hp": float(fac["cmdHp"]), "maxHp": fac["cmdHp"], "speed": float(fac["cmdSpeed"]),
+                    "fireCd": 0.0, "dashCd": 0.0, "dashTimer": 0.0, "dashAngle": 0.0,
+                    "rallyCd": 0.0, "ultCharge": 20.0, "buffTimer": 0.0, "slowTimer": 0.0,
+                    "alive": True, "respawnTimer": 0.0,
+                    "ai": {"thinkTimer": 0.3 + random.random() * 0.6, "goalX": sx, "goalY": sy, "targetPad": None, "desiredBuild": None, "strafeDir": 1 if random.random() < 0.5 else -1, "strafeTimer": 1.5},
+                }
+                self.commanders.append(cmd)
+                self.commanders_by_id[cmd["playerId"]] = cmd
+                self.units.append(cmd)
+
+        crate_xs = [860, 1520, 1800, 2080, 2740] if W > 3000 else [720, 1020, 1200, 1380, 1680]
+        crate_ys = [500, 820, 1220, 1540] if H > 1600 else [450, 870]
+        for cx in crate_xs:
+            for cy in crate_ys:
+                self.crates.append({"x": float(cx + ((cx + cy) % 40) - 20), "y": float(cy), "radius": 17.0, "hp": 45.0, "alive": True})
+
+        self._push_news(f"¡Batalla {self.team_size}v{self.team_size} en {self.map_def['name']}! Captura sectores y enciende tus Generadores.")
+
+    def set_player_bot(self, player_id: str, is_bot: bool):
+        cmd = self.commanders_by_id.get(player_id)
+        if cmd:
+            cmd["isBot"] = is_bot
+
+    def set_input(self, player_id: str, inp: dict):
+        self.inputs[player_id] = inp
+
+    def has_active_shield(self, team: str) -> bool:
+        if self.blitz:
+            return False
+        return any(s["team"] == team and s["alive"] for s in self.shield_nodes)
+
+    def _struct_cost(self, type_id: str, cmd: dict, is_upgrade: bool = False) -> int:
+        sdef = STRUCTURES[type_id]
+        base = sdef["upgradeCost"] if is_upgrade else sdef["cost"]
+        if type_id == "generator" and not is_upgrade:
+            base = round(base * cmd["fac"]["genCostMult"])
+        return base
+
+    def _place_structure(self, pad: dict, type_id: str, team: str, fac_id: str, instant: bool = False):
+        sdef = STRUCTURES[type_id]
+        fac = FACTIONS.get(fac_id, FACTIONS["star"])
+        max_hp = round(sdef["hp"] * fac["structHpMult"])
+        build_dur = 0.0 if instant else sdef["buildTime"] / fac["buildSpeedMult"]
+        pad["structure"] = {
+            "type": type_id, "team": team, "factionId": fac["id"], "fac": fac, "level": 1,
+            "hp": float(max_hp if instant else round(max_hp * 0.35)), "maxHp": max_hp,
+            "buildTimer": build_dur, "buildTotal": max(0.1, build_dur), "built": instant,
+            "powered": True, "actionTimer": sdef.get("spawnInterval", 0.9) * 0.45,
+            "turretAngle": 0.0 if team == "ally" else math.pi,
+        }
+
+    def _find_nearest_pad(self, cmd: dict, max_d: float = 96.0):
+        best, best_d = None, max_d
+        for pad in self.pads:
+            if pad["sector"]["owner"] != cmd["team"]:
+                continue
+            d = dist(cmd["x"], cmd["y"], pad["x"], pad["y"])
+            if d < best_d:
+                best_d, best = d, pad
+        return best
+
+    def handle_action(self, player_id: str, msg: dict):
+        cmd = self.commanders_by_id.get(player_id)
+        if not cmd or not cmd["alive"] or self.game_over:
+            return
+        act = msg.get("action")
+        if act == "dash":
+            self._trigger_dash(cmd, float(msg.get("dx", 0)), float(msg.get("dy", 0)))
+        elif act == "rally":
+            self._trigger_rally(cmd, msg.get("tx"), msg.get("ty"))
+        elif act == "ult":
+            self._trigger_ult(cmd, msg.get("tx"), msg.get("ty"))
+        elif act == "reinforce":
+            self._trigger_reinforce(cmd)
+        elif act in ("build", "upgrade", "repair", "sell"):
+            pad_idx = msg.get("padIdx")
+            pad = self.pads[pad_idx] if isinstance(pad_idx, int) and 0 <= pad_idx < len(self.pads) else self._find_nearest_pad(cmd)
+            if not pad or pad["sector"]["owner"] != cmd["team"]:
+                return
+            if act == "build":
+                self._build_on_pad(pad, msg.get("typeId", ""), cmd)
+            elif act == "upgrade":
+                self._upgrade_pad(pad, cmd)
+            elif act == "repair":
+                self._repair_pad(pad, cmd)
+            elif act == "sell":
+                self._sell_pad(pad, cmd)
+
+    def _build_on_pad(self, pad: dict, type_id: str, cmd: dict) -> bool:
+        if type_id not in STRUCTURES or pad["structure"] is not None:
+            return False
+        if pad["isGen"] and type_id != "generator":
+            return False
+        if not pad["isGen"] and type_id == "generator":
+            return False
+        cost = self._struct_cost(type_id, cmd, False)
+        if cmd["bolts"] < cost:
+            return False
+        cmd["bolts"] -= cost
+        self._place_structure(pad, type_id, cmd["team"], cmd["factionId"], False)
+        self._push_event("build", pad["x"], pad["y"], t=f"-{cost} ⚙")
+        return True
+
+    def _upgrade_pad(self, pad: dict, cmd: dict) -> bool:
+        st = pad["structure"]
+        if not st or st["team"] != cmd["team"] or not st["built"] or st["level"] >= 2:
+            return False
+        cost = self._struct_cost(st["type"], cmd, True)
+        if cmd["bolts"] < cost:
+            return False
+        cmd["bolts"] -= cost
+        st["level"] = 2
+        new_max = round(STRUCTURES[st["type"]]["lv2Hp"] * st["fac"]["structHpMult"])
+        st["hp"] += (new_max - st["maxHp"])
+        st["maxHp"] = new_max
+        self._push_event("build", pad["x"], pad["y"], t="¡NIVEL 2!")
+        return True
+
+    def _repair_pad(self, pad: dict, cmd: dict) -> bool:
+        st = pad["structure"]
+        if not st or st["team"] != cmd["team"] or not st["built"] or st["hp"] >= st["maxHp"]:
+            return False
+        cost = max(25, round(80 * (1.0 - st["hp"] / st["maxHp"])))
+        if cmd["bolts"] < cost:
+            return False
+        cmd["bolts"] -= cost
+        st["hp"] = float(st["maxHp"])
+        self._push_event("build", pad["x"], pad["y"], t="REPARADO")
+        return True
+
+    def _sell_pad(self, pad: dict, cmd: dict) -> bool:
+        st = pad["structure"]
+        if not st or st["team"] != cmd["team"]:
+            return False
+        refund = round(self._struct_cost(st["type"], cmd, False) * 0.5)
+        cmd["bolts"] += refund
+        pad["structure"] = None
+        self._push_event("pop", pad["x"], pad["y"], t=f"+{refund} ⚙")
+        return True
+
+    def _trigger_dash(self, cmd: dict, dx: float, dy: float):
+        if cmd["dashCd"] > 0:
+            return
+        d = math.hypot(dx, dy)
+        cmd["dashAngle"] = math.atan2(dy, dx) if d > 0.1 else cmd["angle"]
+        cmd["dashTimer"] = 0.22
+        cmd["dashCd"] = 2.8
+        self._push_event("puff", cmd["x"], cmd["y"])
+
+    def _trigger_rally(self, cmd: dict, tx, ty):
+        if cmd["rallyCd"] > 0:
+            return
+        cmd["rallyCd"] = 5.0
+        rx = float(tx) if tx is not None else cmd["x"] + math.cos(cmd["angle"]) * 260
+        ry = float(ty) if ty is not None else cmd["y"] + math.sin(cmd["angle"]) * 260
+        for u in self.units:
+            if u["alive"] and u["team"] == cmd["team"] and u["kind"] != "commander":
+                if dist(cmd["x"], cmd["y"], u["x"], u["y"]) < 520:
+                    u["rallyX"], u["rallyY"], u["rallyTimer"] = rx, ry, 8.0
+        self._push_event("ring", rx, ry, tm=cmd["team"])
+
+    def _trigger_reinforce(self, cmd: dict):
+        if cmd["reinforceCd"] > 0 or cmd["bolts"] < WORLD_DEFAULTS["reinforceCost"]:
+            return
+        cmd["bolts"] -= WORLD_DEFAULTS["reinforceCost"]
+        cmd["reinforceCd"] = WORLD_DEFAULTS["reinforceCooldown"]
+        for i in range(4):
+            ang = math.pi * 2 * i / 4
+            self._spawn_soldier(cmd["team"], cmd["factionId"], clamp(cmd["x"] + math.cos(ang) * 48, 80, self.world_w - 80), clamp(cmd["y"] + math.sin(ang) * 48, 80, self.world_h - 80), "bazooka" if i == 0 else "rifle", None, True)
+        self._push_event("pop", cmd["x"], cmd["y"], t="¡REFUERZOS!")
+
+    def _trigger_ult(self, cmd: dict, tx, ty):
+        if cmd["ultCharge"] < 100.0:
+            return
+        cmd["ultCharge"] = 0.0
+        fid = cmd["factionId"]
+        ux = float(tx) if tx is not None else cmd["x"] + math.cos(cmd["angle"]) * 240
+        uy = float(ty) if ty is not None else cmd["y"] + math.sin(cmd["angle"]) * 240
+
+        if fid == "star":
+            for i in range(5):
+                ang = math.pi * 2 * i / 5
+                self._spawn_soldier(cmd["team"], fid, clamp(ux + math.cos(ang) * 44, 90, self.world_w - 90), clamp(uy + math.sin(ang) * 44, 90, self.world_h - 90), "bazooka" if i < 2 else "elite", None, True)
+            self._push_event("pop", ux, uy, t="¡PARACAIDISTAS!")
+        elif fid == "iron":
+            for i in range(7):
+                ang = random.random() * math.pi * 2
+                r = 0 if i == 0 else 35 + random.random() * 115
+                dly = 0.55 + i * 0.22
+                self.mortar_strikes.append({"team": cmd["team"], "x": clamp(ux + math.cos(ang) * r, 60, self.world_w - 60), "y": clamp(uy + math.sin(ang) * r, 60, self.world_h - 60), "delay": dly, "maxDelay": dly, "radius": 78.0, "dmg": 145.0})
+            self._push_event("pop", ux, uy, t="¡MORTERO PESADO!")
+        elif fid == "winter":
+            cmd["buffTimer"] = 8.5
+            for u in self.units:
+                if u["alive"] and u["team"] == cmd["team"] and dist(cmd["x"], cmd["y"], u["x"], u["y"]) < 620:
+                    u["buffTimer"] = 8.5
+            self._push_event("ring", cmd["x"], cmd["y"], tm=cmd["team"])
+            self._push_event("pop", cmd["x"], cmd["y"], t="¡CARGA HURRA!")
+        elif fid == "fog":
+            self.smoke_zones.append({"team": cmd["team"], "x": clamp(ux, 100, self.world_w - 100), "y": clamp(uy, 100, self.world_h - 100), "radius": 215.0, "timer": 9.5})
+            self._push_event("pop", ux, uy, t="¡NIEBLA DE LONDRES!")
+
+        self._push_news(f"¡{cmd['name']} activó {cmd['fac']['ultName'].upper()}!")
+
+    def _spawn_soldier(self, team: str, fac_id: str, x: float, y: float, role: str, pad_id, drop: bool):
+        is_baz = role == "bazooka"
+        is_el = role == "elite"
+        hp = 140.0 if is_el else (108.0 if is_baz else 92.0)
+        self.units.append({
+            "id": self._id(), "kind": "infantry", "role": role, "team": team, "factionId": fac_id, "sourcePadId": pad_id,
+            "x": x, "y": y, "angle": 0.0 if team == "ally" else math.pi, "radius": 13.0,
+            "hp": hp, "maxHp": int(hp), "speed": 112.0 if is_el else 95.0,
+            "range": 255.0 if is_baz else 215.0, "fireRate": 1.75 if is_baz else (0.42 if is_el else 0.68),
+            "fireCd": random.random() * 0.3, "dmg": 44.0 if is_baz else (15.0 if is_el else 11.0),
+            "antiArmor": is_baz, "alive": True, "chuteTimer": 1.0 if drop else 0.0,
+            "buffTimer": 0.0, "slowTimer": 0.0, "rallyTimer": 0.0, "rallyX": 0.0, "rallyY": 0.0,
+        })
+
+    def _spawn_tank(self, team: str, fac_id: str, x: float, y: float, level: int, pad_id):
+        fac = FACTIONS.get(fac_id, FACTIONS["star"])
+        tkey = fac["tankType"]
+        tdef = TANKS[tkey]
+        hm = 1.42 if level >= 2 else 1.0
+        hp = round(tdef["hp"] * hm)
+        self.units.append({
+            "id": self._id(), "kind": "tank", "tankType": tkey, "level": level, "team": team, "factionId": fac_id, "sourcePadId": pad_id,
+            "x": x, "y": y, "angle": 0.0 if team == "ally" else math.pi, "turretAngle": 0.0 if team == "ally" else math.pi,
+            "radius": float(tdef["radius"] + (3 if level >= 2 else 0)), "hp": float(hp), "maxHp": hp,
+            "speed": float(tdef["speed"]), "range": float(tdef["range"]), "fireRate": float(tdef["fireRate"]),
+            "fireCd": 0.4, "dmg": round(tdef["dmg"] * (1.28 if level >= 2 else 1.0)),
+            "splash": float(tdef["splash"]), "burst": tdef["burst"], "healAura": float(tdef["healAura"]),
+            "antiArmor": True, "alive": True, "chuteTimer": 0.0,
+            "buffTimer": 0.0, "slowTimer": 0.0, "rallyTimer": 0.0, "rallyX": 0.0, "rallyY": 0.0,
+        })
+        self._push_event("puff", x, y)
+
+    # =========================================================================
+    #  MAIN 20 Hz SERVER TICK
+    # =========================================================================
+    def tick(self, dt: float):
+        if self.game_over:
+            return
+        dt = min(dt, 0.08)
+        self.time += dt
+
+        # Phases scaled proportionally to selected match duration (5, 10, 15, or 20 min!)
+        if self.time >= self.match_duration and not self.blitz:
+            self.blitz = True
+            self.phase = 4
+            self._push_news("¡ÚLTIMA EDICIÓN! ¡Cayeron los escudos de los HQ! Ingresos 2x y velocidad máxima.")
+            self._push_event("siren", self.world_w / 2, self.world_h / 2)
+        elif self.time >= self.match_duration * 0.65 and self.phase < 3:
+            self.phase = 3
+            self._push_news("¡FASE 3: ASALTO AL HQ! Los Generadores producen +25% extra.")
+        elif self.time >= self.match_duration * 0.30 and self.phase < 2:
+            self.phase = 2
+            self._push_news("¡FASE 2: ESCALADA BLINDADA! Momento de desplegar Tanques y Artillería.")
+
+        self._update_sectors_and_income(dt)
+        self._update_supply_drops(dt)
+        self._update_specials(dt)
+
+        for cmd in self.commanders:
+            self._tick_cmd_timers(cmd, dt)
+            if not cmd["alive"]:
+                continue
+            if cmd["isBot"]:
+                self._update_bot_cmd(cmd, dt)
+            else:
+                self._update_human_cmd(cmd, dt, self.inputs.get(cmd["playerId"], {}))
+
+        self._update_structures(dt)
+        self._update_units(dt)
+        self._update_projectiles(dt)
+        self._update_coins(dt)
+        self._check_win()
+
+    def _update_sectors_and_income(self, dt: float):
+        ally_cnt = enemy_cnt = 0
+        for sec in self.sectors:
+            gen_pad = next((p for p in sec["pads"] if p["isGen"]), None)
+            sec["powered"] = bool(gen_pad and gen_pad["structure"] and gen_pad["structure"]["built"] and gen_pad["structure"]["team"] == sec["owner"])
+            has_bunk = any(p["structure"] and p["structure"]["built"] and p["structure"]["type"] == "bunker" and p["structure"]["team"] == sec["owner"] for p in sec["pads"])
+            sec["armorBonus"] = 0.30 if has_bunk else 0.0
+            for p in sec["pads"]:
+                if p["structure"]:
+                    p["structure"]["powered"] = True if p["isGen"] else sec["powered"]
+
+            aw = ew = 0.0
+            for u in self.units:
+                if not u["alive"] or u.get("chuteTimer", 0) > 0:
+                    continue
+                if dist(u["x"], u["y"], sec["x"], sec["y"]) <= sec["captureRadius"]:
+                    w = 1.8 if u["kind"] == "commander" else (1.2 if u["kind"] == "tank" else 0.7)
+                    if u["team"] == "ally":
+                        aw += w
+                    else:
+                        ew += w
+
+            has_def = any(p["structure"] and p["structure"]["team"] == sec["owner"] and sec["owner"] != "neutral" for p in sec["pads"])
+            asm = esm = 1.0
+            for z in self.smoke_zones:
+                if dist(z["x"], z["y"], sec["x"], sec["y"]) < z["radius"]:
+                    if z["team"] == "ally":
+                        asm = 2.0
+                    else:
+                        esm = 2.0
+
+            if aw > 0 and ew == 0 and sec["owner"] != "ally":
+                spd = 0.20 * min(2.4, 0.7 + aw * 0.35) * (0.55 if has_def else 1.0) * asm
+                if sec["owner"] == "enemy":
+                    sec["captureProgress"] -= spd * dt
+                    if sec["captureProgress"] <= 0:
+                        sec["captureProgress"], sec["owner"], sec["captureTeam"] = 0.0, "neutral", "ally"
+                else:
+                    sec["captureTeam"] = "ally"
+                    sec["captureProgress"] = min(1.0, sec["captureProgress"] + spd * dt)
+                    if sec["captureProgress"] >= 1.0:
+                        self._complete_capture(sec, "ally")
+            elif ew > 0 and aw == 0 and sec["owner"] != "enemy":
+                spd = 0.20 * min(2.4, 0.7 + ew * 0.35) * (0.55 if has_def else 1.0) * esm
+                if sec["owner"] == "ally":
+                    sec["captureProgress"] -= spd * dt
+                    if sec["captureProgress"] <= 0:
+                        sec["captureProgress"], sec["owner"], sec["captureTeam"] = 0.0, "neutral", "enemy"
+                else:
+                    sec["captureTeam"] = "enemy"
+                    sec["captureProgress"] = min(1.0, sec["captureProgress"] + spd * dt)
+                    if sec["captureProgress"] >= 1.0:
+                        self._complete_capture(sec, "enemy")
+
+            if sec["owner"] == "ally":
+                ally_cnt += 1
+            elif sec["owner"] == "enemy":
+                enemy_cnt += 1
+
+        for team in ("ally", "enemy"):
+            rate = WORLD_DEFAULTS["baseIncome"]
+            for p in self.pads:
+                st = p["structure"]
+                if st and st["built"] and st["team"] == team and st["type"] == "generator":
+                    ginc = STRUCTURES["generator"]["lv2Income"] if st["level"] >= 2 else STRUCTURES["generator"]["income"]
+                    if p["sector"]["isCenter"]:
+                        ginc *= 1.35
+                    if self.team_size >= 4:
+                        ginc *= 0.65
+                    rate += ginc
+            if self.phase >= 3:
+                rate *= 1.25
+            if self.blitz:
+                rate *= 2.0
+            diff = (enemy_cnt - ally_cnt) if team == "ally" else (ally_cnt - enemy_cnt)
+            if diff >= 2:
+                rate *= 1.18
+            self.income_rate[team] = round(rate)
+
+        for cmd in self.commanders:
+            r = float(self.income_rate[cmd["team"]])
+            if cmd["isBot"]:
+                if self.difficulty == "easy":
+                    r *= 0.78
+                elif self.difficulty == "hard":
+                    r *= 1.20
+            cmd["bolts"] += r * dt
+
+        dom_t = self.map_def["dominationTarget"]
+        if ally_cnt >= dom_t:
+            if self.domination_team != "ally":
+                self.domination_team, self.domination_timer = "ally", 0.0
+                self._push_news(f"¡DOMINACIÓN AZUL! Mantener {dom_t} sectores por {int(WORLD_DEFAULTS['dominationHoldSec'])}s para ganar.")
+            self.domination_timer += dt
+        elif enemy_cnt >= dom_t:
+            if self.domination_team != "enemy":
+                self.domination_team, self.domination_timer = "enemy", 0.0
+                self._push_news(f"¡DOMINACIÓN ROJA! ¡Recupera territorio antes de {int(WORLD_DEFAULTS['dominationHoldSec'])}s!")
+            self.domination_timer += dt
+        else:
+            self.domination_team, self.domination_timer = None, 0.0
+
+    def _complete_capture(self, sec: dict, team: str):
+        sec["owner"], sec["captureTeam"], sec["captureProgress"] = team, team, 1.0
+        bonus = 220 if sec["isCenter"] else 140
+        for cmd in self.commanders:
+            if cmd["team"] != team:
+                continue
+            near = dist(cmd["x"], cmd["y"], sec["x"], sec["y"]) < 260
+            cmd["bolts"] += bonus if near else round(bonus * 0.5)
+            if near:
+                cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + 18.0)
+        for p in sec["pads"]:
+            if p["structure"] and p["structure"]["team"] != team:
+                self._push_event("boom", p["x"], p["y"], r=45)
+                p["structure"] = None
+        self._push_news(f"¡{TEAMS[team]['name']} capturó {sec['name']}!")
+        self._push_event("cap", sec["x"], sec["y"], tm=team, t=f"+{bonus} ⚙")
+
+    def _update_supply_drops(self, dt: float):
+        self.supply_timer -= dt
+        if self.supply_timer <= 0:
+            self.supply_timer = 85.0
+            cnt = 2 if self.team_size >= 4 else 1
+            ac = sum(1 for s in self.sectors if s["owner"] == "ally")
+            ec = sum(1 for s in self.sectors if s["owner"] == "enemy")
+            bias = clamp((ec - ac) * -65.0, -180.0, 180.0)
+            for k in range(cnt):
+                dx = self.world_w / 2.0 + bias + (random.random() - 0.5) * 140
+                dy = self.world_h / 2.0 + ((-240 if k == 0 else 240) if cnt == 2 else 0) + (random.random() - 0.5) * 180
+                self.supply_drops.append({"x": dx, "y": dy, "altitude": 220.0, "landed": False})
+            self._push_news("¡CAJAS DE SUMINISTROS EN PARACAÍDAS! Corre al centro por +200 Bonos.")
+
+        kept = []
+        for d in self.supply_drops:
+            if not d["landed"]:
+                d["altitude"] -= 95.0 * dt
+                if d["altitude"] <= 0:
+                    d["altitude"], d["landed"] = 0.0, True
+                kept.append(d)
+            else:
+                taken = False
+                for cmd in self.commanders:
+                    if cmd["alive"] and dist(cmd["x"], cmd["y"], d["x"], d["y"]) < 46:
+                        cmd["bolts"] += 200
+                        cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + 28.0)
+                        self._push_event("cap", d["x"], d["y"], tm=cmd["team"], t=f"{cmd['name']} +200 ⚙")
+                        taken = True
+                        break
+                if not taken:
+                    kept.append(d)
+        self.supply_drops = kept
+
+    def _update_specials(self, dt: float):
+        self.smoke_zones = [z for z in self.smoke_zones if (z.__setitem__("timer", z["timer"] - dt) or z["timer"] > 0)]
+        kept_m = []
+        for m in self.mortar_strikes:
+            m["delay"] -= dt
+            if m["delay"] <= 0:
+                self._deal_area_damage(m["x"], m["y"], m["radius"], m["dmg"], m["team"], True)
+                self._push_event("boom", m["x"], m["y"], r=int(m["radius"]))
+            else:
+                kept_m.append(m)
+        self.mortar_strikes = kept_m
+
+    def _tick_cmd_timers(self, cmd: dict, dt: float):
+        for k in ("fireCd", "dashCd", "dashTimer", "rallyCd", "reinforceCd", "buffTimer", "slowTimer"):
+            cmd[k] = max(0.0, cmd[k] - dt)
+        if cmd["alive"]:
+            cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + dt * 1.45)
+        else:
+            cmd["respawnTimer"] -= dt
+            if cmd["respawnTimer"] <= 0:
+                cmd["alive"], cmd["hp"] = True, float(cmd["maxHp"])
+                hq = self.hqs[cmd["team"]]
+                cmd["x"] = hq["x"] + (140.0 if cmd["team"] == "ally" else -140.0)
+                cmd["y"] = hq["y"] + (random.random() - 0.5) * 140.0
+
+    def _find_auto_aim(self, cmd: dict) -> float:
+        tgt = self._find_best_target(cmd["x"], cmd["y"], cmd["team"], cmd["fac"]["bulletRange"] * 1.15)
+        if tgt:
+            return angle_to(cmd["x"], cmd["y"], tgt["x"], tgt["y"])
+        best_c, best_d = None, 260.0
+        for cr in self.crates:
+            if cr["alive"]:
+                d = dist(cmd["x"], cmd["y"], cr["x"], cr["y"])
+                if d < best_d:
+                    best_d, best_c = d, cr
+        if best_c:
+            return angle_to(cmd["x"], cmd["y"], best_c["x"], best_c["y"])
+        return cmd["angle"]
+
+    def _update_human_cmd(self, cmd: dict, dt: float, inp: dict):
+        mx = float(inp.get("moveX", 0.0))
+        my = float(inp.get("moveY", 0.0))
+        firing = bool(inp.get("firing", False)) and not bool(inp.get("radialOpen", False))
+
+        if inp.get("autoAim") and firing:
+            cmd["angle"] = self._find_auto_aim(cmd)
+        elif inp.get("aimAngle") is not None:
+            cmd["angle"] = float(inp["aimAngle"])
+        elif math.hypot(mx, my) > 0.1:
+            cmd["angle"] = math.atan2(my, mx)
+
+        if cmd["dashTimer"] > 0:
+            cmd["vx"], cmd["vy"] = math.cos(cmd["dashAngle"]) * 620.0, math.sin(cmd["dashAngle"]) * 620.0
+            if cmd["factionId"] == "fog":
+                for u in self.units:
+                    if u["alive"] and u["team"] != cmd["team"] and dist(cmd["x"], cmd["y"], u["x"], u["y"]) < cmd["radius"] + u["radius"] + 14:
+                        self._damage_unit(u, 45.0 * dt * 10, cmd["team"], cmd)
+        else:
+            d = math.hypot(mx, my)
+            spd = cmd["speed"] * (1.4 if cmd["buffTimer"] > 0 else 1.0) * (1.18 if self.blitz else 1.0) * (0.72 if cmd["slowTimer"] > 0 else 1.0)
+            if d > 0.05:
+                norm = min(1.0, d)
+                cmd["vx"], cmd["vy"] = (mx / d) * spd * norm, (my / d) * spd * norm
+            else:
+                cmd["vx"], cmd["vy"] = 0.0, 0.0
+
+        cmd["x"] = clamp(cmd["x"] + cmd["vx"] * dt, 55.0, self.world_w - 55.0)
+        cmd["y"] = clamp(cmd["y"] + cmd["vy"] * dt, 55.0, self.world_h - 55.0)
+
+        if firing and cmd["fireCd"] <= 0:
+            self._fire_cmd_weapon(cmd)
+        if dist(cmd["x"], cmd["y"], self.hqs[cmd["team"]]["x"], self.hqs[cmd["team"]]["y"]) < 190:
+            cmd["hp"] = min(float(cmd["maxHp"]), cmd["hp"] + 28.0 * dt)
+
+    def _fire_cmd_weapon(self, cmd: dict):
+        fac = cmd["fac"]
+        cmd["fireCd"] = fac["fireRate"] * (0.68 if cmd["buffTimer"] > 0 else 1.0)
+        for _ in range(fac["bulletCount"]):
+            a = cmd["angle"] + (random.random() - 0.5) * fac["bulletSpread"] * 2
+            self.projectiles.append({
+                "team": cmd["team"], "ownerCmd": cmd,
+                "x": cmd["x"] + math.cos(cmd["angle"]) * 20, "y": cmd["y"] + math.sin(cmd["angle"]) * 20,
+                "vx": math.cos(a) * fac["bulletSpeed"], "vy": math.sin(a) * fac["bulletSpeed"],
+                "dmg": float(fac["bulletDmg"]), "radius": 5.5 if fac["bulletDmg"] > 35 else 4.0,
+                "life": fac["bulletRange"] / fac["bulletSpeed"], "splash": 0.0,
+                "antiArmor": fac["bulletDmg"] >= 36, "applySlow": False, "color": "#ffd24c",
+            })
+
+    def _update_bot_cmd(self, cmd: dict, dt: float):
+        ai = cmd["ai"]
+        ai["thinkTimer"] -= dt
+        ai["strafeTimer"] -= dt
+        if ai["strafeTimer"] <= 0:
+            ai["strafeDir"] *= -1
+            ai["strafeTimer"] = 1.2 + random.random() * 1.4
+        if ai["thinkTimer"] <= 0:
+            ai["thinkTimer"] = 0.5 if self.difficulty == "hard" else (0.85 if self.difficulty == "normal" else 1.25)
+            self._ai_choose(cmd)
+
+        if ai["targetPad"] and ai["desiredBuild"]:
+            if dist(cmd["x"], cmd["y"], ai["targetPad"]["x"], ai["targetPad"]["y"]) < 64:
+                if ai["desiredBuild"] == "UPGRADE":
+                    self._upgrade_pad(ai["targetPad"], cmd)
+                else:
+                    self._build_on_pad(ai["targetPad"], ai["desiredBuild"], cmd)
+                ai["targetPad"], ai["desiredBuild"] = None, None
+
+        dg = dist(cmd["x"], cmd["y"], ai["goalX"], ai["goalY"])
+        spd = cmd["speed"] * (0.85 if self.difficulty == "easy" else (1.05 if self.difficulty == "hard" else 0.95))
+        if cmd["buffTimer"] > 0:
+            spd *= 1.4
+        if self.blitz:
+            spd *= 1.18
+        if cmd["slowTimer"] > 0:
+            spd *= 0.72
+
+        if cmd["dashTimer"] > 0:
+            cmd["vx"], cmd["vy"] = math.cos(cmd["dashAngle"]) * 600.0, math.sin(cmd["dashAngle"]) * 600.0
+        elif dg > 26:
+            a = angle_to(cmd["x"], cmd["y"], ai["goalX"], ai["goalY"])
+            cmd["vx"], cmd["vy"] = math.cos(a) * spd, math.sin(a) * spd
+        else:
+            cmd["vx"], cmd["vy"] = 0.0, 0.0
+
+        tgt = self._find_best_target(cmd["x"], cmd["y"], cmd["team"], cmd["fac"]["bulletRange"] * 1.05)
+        if tgt:
+            cmd["angle"] = angle_to(cmd["x"], cmd["y"], tgt["x"], tgt["y"])
+            if cmd["fireCd"] <= 0:
+                self._fire_cmd_weapon(cmd)
+            if dist(cmd["x"], cmd["y"], tgt["x"], tgt["y"]) < 280 and cmd["dashTimer"] <= 0:
+                perp = cmd["angle"] + (math.pi / 2) * ai["strafeDir"]
+                cmd["vx"] = cmd["vx"] * 0.55 + math.cos(perp) * spd * 0.55
+                cmd["vy"] = cmd["vy"] * 0.55 + math.sin(perp) * spd * 0.55
+            if cmd["hp"] < cmd["maxHp"] * 0.35 and cmd["dashCd"] <= 0:
+                self._trigger_dash(cmd, -1.0 if cmd["team"] == "ally" else 1.0, random.random() - 0.5)
+            if cmd["ultCharge"] >= 100.0 and dist(cmd["x"], cmd["y"], tgt["x"], tgt["y"]) < 420:
+                self._trigger_ult(cmd, tgt["x"], tgt["y"])
+        elif dg > 26:
+            cmd["angle"] = angle_to(cmd["x"], cmd["y"], ai["goalX"], ai["goalY"])
+
+        cmd["x"] = clamp(cmd["x"] + cmd["vx"] * dt, 55.0, self.world_w - 55.0)
+        cmd["y"] = clamp(cmd["y"] + cmd["vy"] * dt, 55.0, self.world_h - 55.0)
+        if dist(cmd["x"], cmd["y"], self.hqs[cmd["team"]]["x"], self.hqs[cmd["team"]]["y"]) < 190:
+            cmd["hp"] = min(float(cmd["maxHp"]), cmd["hp"] + 26.0 * dt)
+
+    def _ai_choose(self, cmd: dict):
+        ai, team = cmd["ai"], cmd["team"]
+        enemy_team = "enemy" if team == "ally" else "ally"
+        ai["targetPad"], ai["desiredBuild"] = None, None
+
+        if cmd["hp"] < cmd["maxHp"] * 0.25:
+            hq = self.hqs[team]
+            ai["goalX"], ai["goalY"] = hq["x"] + (110 if team == "ally" else -110), hq["y"]
+            return
+
+        # 1. Missing generator
+        best_g, best_d = None, 1e9
+        for sec in self.sectors:
+            if sec["owner"] != team:
+                continue
+            gp = next((p for p in sec["pads"] if p["isGen"] and p["structure"] is None), None)
+            if gp and cmd["bolts"] >= self._struct_cost("generator", cmd):
+                d = dist(cmd["x"], cmd["y"], gp["x"], gp["y"]) - (350 if sec["lane"] == cmd["laneBias"] else 0)
+                if d < best_d:
+                    best_d, best_g = d, gp
+        if best_g:
+            ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = best_g["x"], best_g["y"], best_g, "generator"
+            return
+
+        # 2. Build combat structures
+        tb = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "barracks")
+        tf = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "factory")
+        tt = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "turret")
+        cs = 2 if self.team_size >= 4 else 1
+        want = None
+        if tb < 2 * cs and cmd["bolts"] >= 120:
+            want = "barracks"
+        elif tt < 2 * cs and cmd["bolts"] >= 110:
+            want = "turret"
+        elif tf < 2 * cs and cmd["bolts"] >= 240:
+            want = "factory"
+        elif cmd["bolts"] >= 300:
+            want = "artillery" if random.random() < 0.5 else "factory"
+        elif cmd["bolts"] >= 140:
+            want = "bunker" if random.random() < 0.5 else "turret"
+
+        if want:
+            bp, bd = None, 1e9
+            for p in self.pads:
+                if p["sector"]["owner"] == team and not p["isGen"] and p["structure"] is None and p["sector"]["powered"]:
+                    d = dist(cmd["x"], cmd["y"], p["x"], p["y"]) - (250 if p["sector"]["lane"] == cmd["laneBias"] else 0)
+                    if d < bd:
+                        bd, bp = d, p
+            if bp:
+                ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = bp["x"], bp["y"], bp, want
+                return
+
+        if cmd["bolts"] >= 300:
+            up = next((p for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["built"] and p["structure"]["level"] == 1 and dist(cmd["x"], cmd["y"], p["x"], p["y"]) < 750), None)
+            if up and cmd["bolts"] >= self._struct_cost(up["structure"]["type"], cmd, True):
+                ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = up["x"], up["y"], up, "UPGRADE"
+                return
+
+        drop = next((d for d in self.supply_drops if d["landed"] and dist(cmd["x"], cmd["y"], d["x"], d["y"]) < 680), None)
+        if drop:
+            ai["goalX"], ai["goalY"] = drop["x"], drop["y"]
+            return
+
+        best_s, best_sc = None, 1e9
+        for sec in self.sectors:
+            if sec["owner"] == team:
+                continue
+            sc = dist(cmd["x"], cmd["y"], sec["x"], sec["y"]) - (420 if sec["lane"] == cmd["laneBias"] else 0) - (220 if sec["isCenter"] else 0) - (140 if sec["owner"] == "neutral" else 0)
+            if sc < best_sc:
+                best_sc, best_s = sc, sec
+        if best_s:
+            ai["goalX"], ai["goalY"] = best_s["x"], best_s["y"]
+            return
+
+        sh = next((s for s in self.shield_nodes if s["team"] == enemy_team and s["alive"]), None)
+        if sh:
+            ai["goalX"], ai["goalY"] = sh["x"] + (-80 if team == "ally" else 80), sh["y"]
+        else:
+            ehq = self.hqs[enemy_team]
+            ai["goalX"], ai["goalY"] = ehq["x"] + (-120 if team == "ally" else 120), ehq["y"]
+
+    def _is_blinded(self, x: float, y: float, team: str) -> bool:
+        return any(z["team"] != team and dist(x, y, z["x"], z["y"]) < z["radius"] for z in self.smoke_zones)
+
+    def _update_structures(self, dt: float):
+        for pad in self.pads:
+            st = pad["structure"]
+            if not st:
+                continue
+            if not st["built"]:
+                st["buildTimer"] -= dt
+                st["hp"] = min(float(st["maxHp"]), st["hp"] + (st["maxHp"] * 0.65 / st["buildTotal"]) * dt)
+                if st["buildTimer"] <= 0:
+                    st["built"], st["hp"] = True, float(st["maxHp"])
+                continue
+            if not st["powered"]:
+                continue
+
+            sdef = STRUCTURES[st["type"]]
+            fac = st["fac"]
+            st["actionTimer"] -= dt
+
+            if st["type"] == "generator" and fac["genTurret"] and st["actionTimer"] <= 0:
+                tgt = self._find_best_target(pad["x"], pad["y"], st["team"], 260, True)
+                if tgt and not self._is_blinded(pad["x"], pad["y"], st["team"]):
+                    st["actionTimer"] = 0.48
+                    st["turretAngle"] = angle_to(pad["x"], pad["y"], tgt["x"], tgt["y"])
+                    self._fire_struct(pad["x"], pad["y"], st["turretAngle"], st["team"], 13, 620, 0, False, False)
+
+            elif st["type"] == "barracks" and st["actionTimer"] <= 0:
+                alive_from = sum(1 for u in self.units if u["alive"] and u.get("sourcePadId") == pad["id"])
+                max_a = 4 if self.team_size >= 4 else sdef["maxAlive"]
+                total_units = len(self.units)
+                if alive_from < max_a and total_units < 48:
+                    st["actionTimer"] = sdef["spawnInterval"] * fac["barracksRateMult"] * (0.72 if self.blitz else 1.0)
+                    cnt = 3 if self.team_size >= 4 else fac["waveSize"]
+                    for i in range(cnt):
+                        role = "bazooka" if (st["level"] >= 2 and i == 0) else "rifle"
+                        ox = (36 if st["team"] == "ally" else -36) + (random.random() - 0.5) * 24
+                        oy = (i - (cnt - 1) / 2.0) * 20
+                        self._spawn_soldier(st["team"], st["factionId"], pad["x"] + ox, pad["y"] + oy, role, pad["id"], False)
+                else:
+                    st["actionTimer"] = 2.0
+
+            elif st["type"] == "factory" and st["actionTimer"] <= 0:
+                alive_from = sum(1 for u in self.units if u["alive"] and u.get("sourcePadId") == pad["id"])
+                if alive_from < sdef["maxAlive"]:
+                    st["actionTimer"] = sdef["spawnInterval"] * (0.75 if self.blitz else 1.0)
+                    self._spawn_tank(st["team"], st["factionId"], pad["x"] + (44 if st["team"] == "ally" else -44), pad["y"], st["level"], pad["id"])
+                else:
+                    st["actionTimer"] = 2.0
+
+            elif st["type"] == "turret" and st["actionTimer"] <= 0:
+                rng = sdef["lv2Range"] if st["level"] >= 2 else sdef["range"]
+                if not self._is_blinded(pad["x"], pad["y"], st["team"]):
+                    tgt = self._find_best_target(pad["x"], pad["y"], st["team"], rng, True)
+                    if tgt:
+                        st["turretAngle"] = angle_to(pad["x"], pad["y"], tgt["x"], tgt["y"])
+                        st["actionTimer"] = sdef["lv2FireRate"] if st["level"] >= 2 else sdef["fireRate"]
+                        dmg = sdef["lv2Dmg"] if st["level"] >= 2 else sdef["dmg"]
+                        slow = st["level"] >= 2 and fac["id"] == "iron"
+                        self._fire_struct(pad["x"], pad["y"], st["turretAngle"], st["team"], dmg, 720, 24 if st["level"] >= 2 else 0, st["level"] >= 2, slow)
+
+            elif st["type"] == "bunker" and st["level"] >= 2:
+                st["turretAngle"] += dt * 1.1
+                for u in self.units:
+                    if u["alive"] and u["team"] != st["team"] and dist(pad["x"], pad["y"], u["x"], u["y"]) < sdef["range"]:
+                        u["slowTimer"] = max(u["slowTimer"], 0.35)
+
+            elif st["type"] == "artillery" and st["actionTimer"] <= 0:
+                tgt = self._find_artillery_target(pad["x"], pad["y"], st["team"], sdef["range"])
+                if tgt:
+                    st["turretAngle"] = angle_to(pad["x"], pad["y"], tgt["x"], tgt["y"])
+                    st["actionTimer"] = sdef["fireRate"] * (0.78 if self.blitz else 1.0)
+                    shots = 3 if st["level"] >= 2 else 1
+                    for k in range(shots):
+                        dly = 1.05 + k * 0.25
+                        self.mortar_strikes.append({
+                            "team": st["team"],
+                            "x": tgt["x"] + (0 if k == 0 else (random.random() - 0.5) * 90),
+                            "y": tgt["y"] + (0 if k == 0 else (random.random() - 0.5) * 90),
+                            "delay": dly, "maxDelay": dly, "radius": 68.0, "dmg": float(sdef["dmg"]),
+                        })
+
+    def _fire_struct(self, x, y, ang, team, dmg, spd, splash, anti, slow):
+        self.projectiles.append({
+            "team": team, "ownerCmd": None, "x": x + math.cos(ang) * 22, "y": y + math.sin(ang) * 22,
+            "vx": math.cos(ang) * spd, "vy": math.sin(ang) * spd, "dmg": float(dmg),
+            "radius": 6.0 if anti else 4.0, "life": 0.75, "splash": float(splash),
+            "antiArmor": anti, "applySlow": slow, "color": "#ff9f1c" if anti else "#ffd24c",
+        })
+
+    def _find_best_target(self, x, y, team, rng, units_first=False):
+        best, best_sc = None, 1e9
+        for u in self.units:
+            if not u["alive"] or u["team"] == team or u.get("chuteTimer", 0) > 0:
+                continue
+            d = dist(x, y, u["x"], u["y"])
+            if d <= rng:
+                sc = d - (30 if u["kind"] == "commander" else 0)
+                if sc < best_sc:
+                    best_sc, best = sc, u
+        if best and units_first:
+            return best
+        for p in self.pads:
+            st = p["structure"]
+            if not st or st["team"] == team:
+                continue
+            d = dist(x, y, p["x"], p["y"])
+            if d <= rng:
+                sc = d + 35 - (40 if st["type"] == "generator" else 0)
+                if sc < best_sc:
+                    best_sc, best = sc, p
+        for sn in self.shield_nodes:
+            if sn["alive"] and sn["team"] != team:
+                d = dist(x, y, sn["x"], sn["y"])
+                if d <= rng and d < best_sc:
+                    best_sc, best = d, sn
+        ehq = self.hqs["enemy" if team == "ally" else "ally"]
+        dhq = dist(x, y, ehq["x"], ehq["y"])
+        if dhq <= rng + ehq["radius"] and dhq < best_sc:
+            best = ehq
+        return best
+
+    def _find_artillery_target(self, x, y, team, rng):
+        for sn in self.shield_nodes:
+            if sn["alive"] and sn["team"] != team and dist(x, y, sn["x"], sn["y"]) <= rng:
+                return sn
+        best, bd = None, rng
+        for p in self.pads:
+            if p["structure"] and p["structure"]["team"] != team:
+                d = dist(x, y, p["x"], p["y"])
+                if d < bd:
+                    bd, best = d, p
+        if best:
+            return best
+        ehq = self.hqs["enemy" if team == "ally" else "ally"]
+        return ehq if dist(x, y, ehq["x"], ehq["y"]) <= rng else None
+
+    def _update_units(self, dt: float):
+        alive_units = []
+        for u in self.units:
+            if u["kind"] == "commander":
+                alive_units.append(u)
+                continue
+            if not u["alive"]:
+                continue
+            alive_units.append(u)
+            for k in ("fireCd", "buffTimer", "slowTimer", "rallyTimer"):
+                u[k] = max(0.0, u[k] - dt)
+            if u["chuteTimer"] > 0:
+                u["chuteTimer"] -= dt
+                continue
+            if u["kind"] == "tank" and u["healAura"] > 0:
+                for ally in self.units:
+                    if ally["alive"] and ally["team"] == u["team"] and ally["kind"] == "infantry" and dist(u["x"], u["y"], ally["x"], ally["y"]) < u["healAura"]:
+                        ally["hp"] = min(float(ally["maxHp"]), ally["hp"] + 9.0 * dt)
+
+            tgt = self._find_best_target(u["x"], u["y"], u["team"], u["range"] + 90)
+            mx = my = 0.0
+            stop = False
+            if u["rallyTimer"] > 0 and dist(u["x"], u["y"], u["rallyX"], u["rallyY"]) > 70:
+                mx, my = u["rallyX"], u["rallyY"]
+            elif tgt:
+                dtgt = dist(u["x"], u["y"], tgt["x"], tgt["y"])
+                aim = angle_to(u["x"], u["y"], tgt["x"], tgt["y"])
+                if u["kind"] == "tank":
+                    u["turretAngle"] = aim
+                else:
+                    u["angle"] = aim
+                if dtgt <= u["range"]:
+                    stop = u.get("tankType") != "sherman"
+                    if u["fireCd"] <= 0:
+                        u["fireCd"] = u["fireRate"] * (0.68 if u["buffTimer"] > 0 else 1.0)
+                        bursts = u.get("burst", 1)
+                        for _ in range(bursts):
+                            a = aim + (random.random() - 0.5) * (0.24 if bursts > 1 else 0.05)
+                            pspd = 540.0 if u["kind"] == "tank" else 580.0
+                            self.projectiles.append({
+                                "team": u["team"], "ownerCmd": None,
+                                "x": u["x"] + math.cos(aim) * (u["radius"] + 6), "y": u["y"] + math.sin(aim) * (u["radius"] + 6),
+                                "vx": math.cos(a) * pspd, "vy": math.sin(a) * pspd,
+                                "dmg": float(u["dmg"]), "radius": 6.5 if u["kind"] == "tank" else (5.5 if u["antiArmor"] else 3.5),
+                                "life": (u["range"] + 70) / 540.0, "splash": float(u.get("splash", 26 if u["antiArmor"] else 0)),
+                                "antiArmor": bool(u["antiArmor"]), "applySlow": False,
+                                "color": "#ff9f1c" if u["kind"] == "tank" else "#ffd24c",
+                            })
+                mx, my = tgt["x"], tgt["y"]
+            else:
+                g = self._march_goal(u)
+                mx, my = g["x"], g["y"]
+
+            if not stop and mx != 0:
+                spd = u["speed"] * (1.42 if u["buffTimer"] > 0 else 1.0) * (1.2 if self.blitz else 1.0) * (0.65 if u["slowTimer"] > 0 else 1.0)
+                a = angle_to(u["x"], u["y"], mx, my)
+                u["angle"] = a
+                u["x"] = clamp(u["x"] + math.cos(a) * spd * dt, 50.0, self.world_w - 50.0)
+                u["y"] = clamp(u["y"] + math.sin(a) * spd * dt, 50.0, self.world_h - 50.0)
+
+            if u["kind"] == "tank":
+                for cr in self.crates:
+                    if cr["alive"] and dist(u["x"], u["y"], cr["x"], cr["y"]) < u["radius"] + cr["radius"]:
+                        self._break_crate(cr)
+
+        self.units = alive_units
+
+    def _march_goal(self, u: dict):
+        best, bd = None, 1e9
+        for sec in self.sectors:
+            if sec["owner"] != u["team"]:
+                d = dist(u["x"], u["y"], sec["x"], sec["y"]) - (160 if sec["isCenter"] else 0)
+                if d < bd:
+                    bd, best = d, sec
+        if best:
+            return best
+        et = "enemy" if u["team"] == "ally" else "ally"
+        sh = next((s for s in self.shield_nodes if s["team"] == et and s["alive"]), None)
+        return sh if sh else self.hqs[et]
+
+    def _update_projectiles(self, dt: float):
+        kept = []
+        for p in self.projectiles:
+            p["x"] += p["vx"] * dt
+            p["y"] += p["vy"] * dt
+            p["life"] -= dt
+            hit = False
+
+            for cr in self.crates:
+                if cr["alive"] and dist(p["x"], p["y"], cr["x"], cr["y"]) < cr["radius"] + p["radius"]:
+                    cr["hp"] -= p["dmg"]
+                    hit = True
+                    if cr["hp"] <= 0:
+                        self._break_crate(cr)
+                    break
+
+            if not hit:
+                for u in self.units:
+                    if not u["alive"] or u["team"] == p["team"] or u.get("chuteTimer", 0) > 0:
+                        continue
+                    if u["kind"] == "commander" and u["dashTimer"] > 0:
+                        continue
+                    if dist(p["x"], p["y"], u["x"], u["y"]) < u["radius"] + p["radius"]:
+                        hit = True
+                        if p["splash"] > 0:
+                            self._deal_area_damage(p["x"], p["y"], p["splash"], p["dmg"], p["team"], p["antiArmor"])
+                            self._push_event("boom", p["x"], p["y"], r=int(p["splash"] * 0.75))
+                        else:
+                            self._damage_unit(u, p["dmg"], p["team"], p["ownerCmd"])
+                            if p["applySlow"]:
+                                u["slowTimer"] = max(u["slowTimer"], 1.8)
+                        break
+
+            if not hit:
+                for pad in self.pads:
+                    st = pad["structure"]
+                    if st and st["team"] != p["team"] and dist(p["x"], p["y"], pad["x"], pad["y"]) < pad["radius"] + p["radius"]:
+                        hit = True
+                        if p["splash"] > 0:
+                            self._deal_area_damage(p["x"], p["y"], p["splash"], p["dmg"], p["team"], p["antiArmor"])
+                            self._push_event("boom", p["x"], p["y"], r=int(p["splash"] * 0.75))
+                        else:
+                            self._damage_structure(pad, p["dmg"], p["team"], p["antiArmor"], p["ownerCmd"])
+                        break
+
+            if not hit:
+                for sn in self.shield_nodes:
+                    if sn["alive"] and sn["team"] != p["team"] and dist(p["x"], p["y"], sn["x"], sn["y"]) < sn["radius"] + p["radius"]:
+                        hit = True
+                        self._damage_shield(sn, p["dmg"], p["antiArmor"])
+                        break
+
+            if not hit:
+                ehq = self.hqs["enemy" if p["team"] == "ally" else "ally"]
+                if dist(p["x"], p["y"], ehq["x"], ehq["y"]) < ehq["radius"] + p["radius"]:
+                    hit = True
+                    self._damage_hq(ehq, p["dmg"], p["team"], p["antiArmor"])
+
+            if not hit and p["life"] > 0 and 0 <= p["x"] <= self.world_w and 0 <= p["y"] <= self.world_h:
+                kept.append(p)
+        self.projectiles = kept[-90:]
+
+    def _deal_area_damage(self, x, y, rad, dmg, team, anti):
+        for u in self.units:
+            if not u["alive"] or u["team"] == team or u.get("chuteTimer", 0) > 0:
+                continue
+            if u["kind"] == "commander" and u["dashTimer"] > 0:
+                continue
+            d = dist(x, y, u["x"], u["y"])
+            if d <= rad + u["radius"]:
+                self._damage_unit(u, dmg * (1.0 - (d / (rad + u["radius"])) * 0.4), team, None)
+        for pad in self.pads:
+            st = pad["structure"]
+            if st and st["team"] != team and dist(x, y, pad["x"], pad["y"]) <= rad + pad["radius"]:
+                self._damage_structure(pad, dmg, team, anti, None)
+        for sn in self.shield_nodes:
+            if sn["alive"] and sn["team"] != team and dist(x, y, sn["x"], sn["y"]) <= rad + sn["radius"]:
+                self._damage_shield(sn, dmg, anti)
+        ehq = self.hqs["enemy" if team == "ally" else "ally"]
+        if dist(x, y, ehq["x"], ehq["y"]) <= rad + ehq["radius"]:
+            self._damage_hq(ehq, dmg, team, anti)
+
+    def _damage_unit(self, u: dict, dmg: float, team: str, owner_cmd):
+        u["hp"] -= dmg
+        if owner_cmd:
+            owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 1.2)
+        if u["hp"] <= 0:
+            u["alive"] = False
+            dm = (owner_cmd["fac"]["coinDropMult"] if owner_cmd else 1.0) + (0.25 if u["factionId"] == "winter" else 0.0)
+            if u["kind"] == "commander":
+                u["respawnTimer"] = 6.0
+                self._spawn_coins(u["x"], u["y"], 6, round(18 * dm))
+                self._push_event("boom", u["x"], u["y"], r=46, t="¡K.O.!")
+                if owner_cmd:
+                    owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 16.0)
+                self._push_news(f"¡{u['name']} cayó fuera de combate!")
+            else:
+                is_t = u["kind"] == "tank"
+                self._spawn_coins(u["x"], u["y"], 5 if is_t else 2, round((18 if is_t else 11) * dm))
+                if is_t:
+                    self._push_event("boom", u["x"], u["y"], r=42)
+                if owner_cmd:
+                    owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + (10.0 if is_t else 3.0))
+
+    def _damage_structure(self, pad: dict, dmg: float, team: str, anti: bool, owner_cmd):
+        st = pad["structure"]
+        if not st:
+            return
+        mult = (1.0 - pad["sector"]["armorBonus"]) * (0.65 if (st["level"] >= 2 and not anti) else 1.0)
+        st["hp"] -= dmg * mult
+        if st["hp"] <= 0:
+            was_gen = st["type"] == "generator"
+            pad["structure"] = None
+            self._push_event("boom", pad["x"], pad["y"], r=52)
+            self._spawn_coins(pad["x"], pad["y"], 6 if was_gen else 4, 22)
+            if was_gen:
+                if owner_cmd:
+                    owner_cmd["bolts"] += 100
+                    owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 14.0)
+                self._push_news(f"¡Generador destruido en {pad['sector']['name']}! Defensas apagadas.")
+
+    def _damage_shield(self, sn: dict, dmg: float, anti: bool):
+        sn["hp"] -= dmg * (1.15 if anti else 0.85)
+        if sn["hp"] <= 0:
+            sn["alive"] = False
+            self._push_event("boom", sn["x"], sn["y"], r=58)
+            self._spawn_coins(sn["x"], sn["y"], 7, 25)
+            up = self.has_active_shield(sn["team"])
+            self._push_news(f"¡Cayó un Escudo del HQ de {TEAMS[sn['team']]['name']}!" if up else f"¡ESCUDO DEL HQ DE {TEAMS[sn['team']]['name'].upper()} CAÍDO!")
+
+    def _damage_hq(self, hq: dict, dmg: float, attacker: str, anti: bool):
+        sh = self.has_active_shield(hq["team"])
+        mult = (0.55 if anti else 0.28) if sh else 1.0
+        hq["hp"] = max(0.0, hq["hp"] - dmg * mult)
+        if hq["hp"] <= 0 and not self.game_over:
+            self._push_event("boom", hq["x"], hq["y"], r=100)
+            self._finish(attacker, f"¡{TEAMS[attacker]['name']} demolió el Cuartel General de {TEAMS[hq['team']]['name']}!")
+
+    def _break_crate(self, cr: dict):
+        cr["alive"] = False
+        self._spawn_coins(cr["x"], cr["y"], 3, 16)
+
+    def _spawn_coins(self, x, y, count, val):
+        if len(self.coins) > 55:
+            return
+        for _ in range(count):
+            a = random.random() * math.pi * 2
+            s = 70 + random.random() * 100
+            self.coins.append({"x": x, "y": y, "vx": math.cos(a) * s, "vy": math.sin(a) * s, "val": val, "life": 15.0})
+
+    def _update_coins(self, dt: float):
+        kept = []
+        decay = pow(0.06, dt)
+        for c in self.coins:
+            c["life"] -= dt
+            c["vx"] *= decay
+            c["vy"] *= decay
+            c["x"] += c["vx"] * dt
+            c["y"] += c["vy"] * dt
+            taken = False
+            for cmd in self.commanders:
+                if not cmd["alive"]:
+                    continue
+                d = dist(c["x"], c["y"], cmd["x"], cmd["y"])
+                if d < 150:
+                    a = angle_to(c["x"], c["y"], cmd["x"], cmd["y"])
+                    c["x"] += math.cos(a) * 440 * dt
+                    c["y"] += math.sin(a) * 440 * dt
+                if d < 28:
+                    cmd["bolts"] += c["val"]
+                    taken = True
+                    break
+            if not taken and c["life"] > 0:
+                kept.append(c)
+        self.coins = kept
+
+    def _check_win(self):
+        if self.domination_team and self.domination_timer >= WORLD_DEFAULTS["dominationHoldSec"]:
+            w = self.domination_team
+            self._finish(w, f"¡{TEAMS[w]['name']} dominó el mapa durante {int(WORLD_DEFAULTS['dominationHoldSec'])} segundos!")
+            return
+        if self.time >= self.match_duration + WORLD_DEFAULTS["blitzDuration"]:
+            ar = self.hqs["ally"]["hp"] / self.hqs["ally"]["maxHp"]
+            er = self.hqs["enemy"]["hp"] / self.hqs["enemy"]["maxHp"]
+            if abs(ar - er) > 0.01:
+                w = "ally" if ar >= er else "enemy"
+            else:
+                ac = sum(1 for s in self.sectors if s["owner"] == "ally")
+                ec = sum(1 for s in self.sectors if s["owner"] == "enemy")
+                w = "ally" if ac >= ec else "enemy"
+            self._finish(w, f"¡Tiempo agotado! {TEAMS[w]['name']} gana por ventaja en su HQ.")
+
+    def _finish(self, winner: str, reason: str):
+        self.game_over = True
+        self.winner = winner
+        self.win_reason = reason
+
+    def get_snapshot(self, full: bool = True) -> dict:
+        ev = self.pending_events
+        self.pending_events = []
+        snap = {
+            "t": round(self.time, 1),
+            "ph": self.phase,
+            "bz": 1 if self.blitz else 0,
+            "dt": self.domination_team,
+            "dtm": round(self.domination_timer),
+            "inc": self.income_rate,
+            "hqs": [round(self.hqs["ally"]["hp"]), round(self.hqs["enemy"]["hp"])],
+            "cmds": [
+                [
+                    c["playerId"], c["name"], 0 if c["team"] == "ally" else 1, c["factionId"], 1 if c["isBot"] else 0,
+                    round(c["x"]), round(c["y"]), round(c["angle"], 2),
+                    round(c["hp"]), c["maxHp"], 1 if c["alive"] else 0, round(c["respawnTimer"], 1),
+                    int(c["bolts"]), round(c["ultCharge"]),
+                    round(c["dashCd"], 1), round(c["rallyCd"], 1), round(c["reinforceCd"], 1),
+                    1 if c["buffTimer"] > 0 else 0,
+                ]
+                for c in self.commanders
+            ],
+            "u": [
+                [
+                    u["id"], 1 if u["kind"] == "tank" else 0, 0 if u["team"] == "ally" else 1, u["factionId"],
+                    round(u["x"]), round(u["y"]), round(u["angle"], 2), round(u.get("turretAngle", u["angle"]), 2),
+                    round(u["hp"]), u["maxHp"], round(u["radius"]), u.get("tankType") or u.get("role") or "rifle",
+                    round(u["chuteTimer"], 1) if u["chuteTimer"] > 0 else 0,
+                    1 if u["buffTimer"] > 0 else 0, 1 if u["rallyTimer"] > 0 else 0,
+                ]
+                for u in self.units if u["alive"] and u["kind"] != "commander"
+            ],
+            "pr": [[round(p["x"]), round(p["y"]), round(p["vx"]), round(p["vy"]), p["radius"], p["color"]] for p in self.projectiles[:45]],
+            "co": [[round(c["x"]), round(c["y"])] for c in self.coins[:32]],
+            "sd": [[round(d["x"]), round(d["y"]), round(d["altitude"]), 1 if d["landed"] else 0] for d in self.supply_drops],
+            "sm": [[round(z["x"]), round(z["y"]), round(z["radius"]), round(z["timer"], 1)] for z in self.smoke_zones],
+            "mo": [[round(m["x"]), round(m["y"]), round(m["radius"]), round(max(0.0, min(m["delay"], m["maxDelay"])), 2), round(m["maxDelay"], 2)] for m in self.mortar_strikes],
+            "ev": ev,
+        }
+        if full:
+            snap["sh"] = [[1 if s["alive"] else 0, round(s["hp"])] for s in self.shield_nodes]
+            snap["sec"] = [[s["owner"], s["captureTeam"], round(s["captureProgress"] * 100), 1 if s["powered"] else 0] for s in self.sectors]
+            snap["pads"] = [
+                [
+                    p["structure"]["type"], p["structure"]["team"], p["structure"]["factionId"], p["structure"]["level"],
+                    round(p["structure"]["hp"]), p["structure"]["maxHp"], 1 if p["structure"]["built"] else 0,
+                    round(p["structure"]["buildTimer"], 1), p["structure"]["buildTotal"], round(p["structure"]["turretAngle"], 2),
+                ] if p["structure"] else None
+                for p in self.pads
+            ]
+            snap["cr"] = [1 if c["alive"] else 0 for c in self.crates]
+        return snap

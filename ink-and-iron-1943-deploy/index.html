@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#171512" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="manifest" href="manifest.json" />
+  <title>INK &amp; IRON: 1943 — Guerra Táctica 4v4</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Subtle animated film grain / projector vignette -->
+    <div id="film-overlay" class="active"></div>
+
+    <!-- TOP HUD (visible while playing) -->
+    <header id="hud-top" class="hidden">
+      <div class="hud-card hud-currency">
+        <span class="coin-icon" aria-hidden="true">⚙</span>
+        <div>
+          <div class="hud-label">BONOS DE LATÓN</div>
+          <div class="hud-value">
+            <span id="ui-bolts">240</span>
+            <span id="ui-income" class="income-tag">+12/s</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center-cluster">
+        <div class="hud-card hud-timer-box">
+          <div id="ui-phase" class="phase-tag">FASE 1 · CARRERA POR SECTORES</div>
+          <div id="ui-timer" class="timer-digits">10:00</div>
+          <div class="sector-bar" id="ui-sector-bar" title="Control de sectores"></div>
+          <div id="ui-net-stats" class="net-pill hidden">🟢 0ms · 60 FPS</div>
+        </div>
+        <div id="ui-newsreel" class="newsreel-banner hidden">
+          <span class="newsreel-badge">¡EXTRA!</span>
+          <span id="ui-newsreel-text">¡Comienza la ofensiva!</span>
+        </div>
+      </div>
+
+      <div class="hud-card hud-controls-right">
+        <div class="hq-bars">
+          <div class="hq-row">
+            <span class="hq-tag ally">HQ AZUL</span>
+            <div class="bar-track"><div id="ui-ally-hq" class="bar-fill ally" style="width:100%"></div></div>
+          </div>
+          <div class="hq-row">
+            <span class="hq-tag enemy">HQ ROJO</span>
+            <div class="bar-track"><div id="ui-enemy-hq" class="bar-fill enemy" style="width:100%"></div></div>
+          </div>
+        </div>
+        <div class="icon-buttons">
+          <button id="btn-touch-toggle" class="ink-btn small" title="Activar / Desactivar Controles Táctiles Móvil">📱</button>
+          <button id="btn-music" class="ink-btn small" title="Silenciar / Activar Ambiente de Guerra">🎧</button>
+          <button id="btn-mute" class="ink-btn small" title="Silenciar / Activar Todo el Audio">🔊</button>
+          <button id="btn-grain" class="ink-btn small desktop-only" title="Alternar grano de película">🎞</button>
+          <button id="btn-pause" class="ink-btn small" title="Pausa (Esc)">⏸</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- BOTTOM HUD (Desktop + Compact Info on Mobile) -->
+    <footer id="hud-bottom" class="hidden">
+      <div class="hud-card commander-panel">
+        <div class="commander-header">
+          <span id="ui-cmd-badge" class="faction-dot"></span>
+          <div>
+            <div id="ui-cmd-name" class="cmd-name">Sgt. "Lucky" Mac</div>
+            <div id="ui-cmd-faction" class="cmd-sub">Brigada Estrella</div>
+          </div>
+        </div>
+        <div class="hp-wrap">
+          <div class="bar-track tall">
+            <div id="ui-cmd-hp" class="bar-fill hp" style="width:100%"></div>
+          </div>
+          <span id="ui-cmd-hp-text" class="hp-text">280 / 280</span>
+        </div>
+        <div class="abilities-row desktop-only-grid">
+          <div class="ability-pill" id="ab-dash" title="Esquive rápido (Espacio)">
+            <kbd>ESPACIO</kbd>
+            <span class="ab-title">Esquive</span>
+            <div class="ab-cd" id="cd-dash"></div>
+          </div>
+          <div class="ability-pill" id="ab-rally" title="Silbato de Mando (Q)">
+            <kbd>Q</kbd>
+            <span class="ab-title">Silbato</span>
+            <div class="ab-cd" id="cd-rally"></div>
+          </div>
+          <div class="ability-pill ult" id="ab-ult" title="Habilidad Suprema (F)">
+            <kbd>F</kbd>
+            <span class="ab-title" id="ui-ult-name">Paracaidistas</span>
+            <div class="ab-charge-bar"><div id="ui-ult-fill" style="width:0%"></div></div>
+          </div>
+          <div class="ability-pill" id="ab-drop" title="Refuerzo de emergencia (R — 180 Bonos)">
+            <kbd>R</kbd>
+            <span class="ab-title">Refuerzo 180</span>
+            <div class="ab-cd" id="cd-drop"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ui-pad-prompt" class="pad-prompt hidden">
+        <kbd>E</kbd> o <kbd>CLIC DER.</kbd> para construir / mejorar aquí
+      </div>
+
+      <div class="hud-card minimap-card">
+        <canvas id="minimap-canvas" width="210" height="118"></canvas>
+        <div class="controls-hint desktop-only">WASD Mover · Clic Disparo · E Construir · Q Silbato</div>
+      </div>
+    </footer>
+
+    <!-- MOBILE EASY TOUCH CONTROLS (iOS & Android) -->
+    <div id="touch-controls" class="hidden">
+      <!-- Left Floating Virtual Joystick -->
+      <div id="joy-zone" class="joy-zone" aria-label="Joystick de movimiento">
+        <div id="joy-base" class="joy-base">
+          <div id="joy-knob" class="joy-knob"></div>
+        </div>
+      </div>
+
+      <!-- Right Action Buttons (Auto-Aim Fire + Build + Abilities) -->
+      <div class="touch-actions">
+        <div class="touch-mini-arc">
+          <button id="t-dash" type="button" class="touch-btn mini" aria-label="Esquive">
+            <span>💨</span><small>Esquive</small>
+          </button>
+          <button id="t-rally" type="button" class="touch-btn mini" aria-label="Silbato">
+            <span>📣</span><small>Silbato</small>
+          </button>
+          <button id="t-drop" type="button" class="touch-btn mini" aria-label="Refuerzo">
+            <span>🪂</span><small>180⚙</small>
+          </button>
+          <button id="t-ult" type="button" class="touch-btn mini ult" aria-label="Suprema">
+            <span>★</span><small id="t-ult-pct">20%</small>
+          </button>
+        </div>
+        <div class="touch-main-pair">
+          <button id="t-build" type="button" class="touch-btn build hidden" aria-label="Construir">
+            <span>⚡</span><small>CONSTRUIR</small>
+          </button>
+          <button id="t-fire" type="button" class="touch-btn fire" aria-label="Disparar con auto-apuntado">
+            <span>🔥</span><small>DISPARAR</small>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RADIAL BUILD MENU -->
+    <div id="radial-menu" class="hidden" role="dialog" aria-label="Menú de construcción">
+      <div class="radial-header">
+        <div id="radial-title" class="radial-title">PLATAFORMA TÁCTICA</div>
+        <div id="radial-sub" class="radial-sub">Elige estructura</div>
+      </div>
+      <div id="radial-grid" class="radial-grid"></div>
+      <button id="radial-close" class="ink-btn small full">Cerrar (Esc / E)</button>
+    </div>
+
+    <!-- RESPAWN OVERLAY -->
+    <div id="respawn-banner" class="hidden">
+      <div class="respawn-box">
+        <div class="respawn-title">¡COMANDANTE FUERA DE COMBATE!</div>
+        <div class="respawn-sub">Volviendo al frente en <span id="ui-respawn-sec">6.0</span>s...</div>
+      </div>
+    </div>
+
+    <!-- TITLE / SOLO + FAMILY 4v4 LOBBY SCREEN -->
+    <section id="menu-screen" class="modal-backdrop">
+      <div class="newspaper-sheet">
+        <div class="paper-masthead">
+          <div class="masthead-meta">
+            <span>EDICIÓN AÑO NUEVO · 4 vs 4</span>
+            <button id="btn-install-app" type="button" class="radio-pill install-pill hidden">📲 INSTALAR APP (SIN CHROME)</button>
+            <button id="btn-menu-radio" type="button" class="radio-pill" title="Encender o apagar la música de trompetas del menú">📻 RADIO BOOTCAMP: CLIC PARA OÍR</button>
+          </div>
+          <div id="ios-install-tip" class="ios-tip hidden">📲 En iPhone: toca <b>Compartir (⬆️)</b> → <b>"Agregar a inicio"</b> para jugarlo como App pantalla completa.</div>
+          <h1 class="game-title">INK &amp; IRON: 1943</h1>
+          <div class="mode-switcher">
+            <button id="tab-solo" type="button" class="mode-tab active">🎮 Jugar Solo (con Bots IA)</button>
+            <button id="tab-family" type="button" class="mode-tab">🎉 Sala Familiar 4v4 (Wi-Fi Celulares)</button>
+          </div>
+        </div>
+
+        <!-- PANEL 1: SOLO / OFFLINE SETUP -->
+        <div id="panel-solo" class="setup-columns">
+          <div class="setup-block">
+            <h2 class="section-heading">1. ELIGE TU FACCIÓN</h2>
+            <div id="faction-list" class="faction-grid"></div>
+          </div>
+
+          <div class="setup-block side-config">
+            <h2 class="section-heading">2. MAPA &amp; FORMATO</h2>
+            <div id="map-list" class="choice-stack"></div>
+
+            <div class="inline-selects" style="margin-top:8px; grid-template-columns: 1fr 1fr 0.85fr;">
+              <label>
+                Formato
+                <select id="select-team-size">
+                  <option value="4" selected>4 vs 4 (IA)</option>
+                  <option value="2">2 vs 2 (IA)</option>
+                  <option value="1">1 vs 1</option>
+                </select>
+              </label>
+              <label>
+                IA Bots
+                <select id="select-difficulty">
+                  <option value="easy">Recluta</option>
+                  <option value="normal" selected>Veterano</option>
+                  <option value="hard">General</option>
+                </select>
+              </label>
+              <label>
+                Duración
+                <select id="select-duration">
+                  <option value="300">5 min</option>
+                  <option value="600" selected>10 min</option>
+                  <option value="900">15 min</option>
+                  <option value="1200">20 min</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="start-actions">
+              <button id="btn-howto" type="button" class="ink-btn howto-btn">📖 ¿Cómo Jugar?</button>
+              <button id="btn-start" type="button" class="ink-btn primary big">¡A LAS TRINCHERAS! ▶</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 2: FAMILY 4v4 MULTI-ROOM LOBBY (4-LETTER CODES) -->
+        <div id="panel-family" class="family-lobby hidden">
+          <!-- Room Entry Bar (Before joining/creating a room) -->
+          <div id="room-entry-box" class="room-entry-box">
+            <div class="entry-name-row">
+              <label>
+                Tu Nombre en la Batalla
+                <input id="input-entry-name" type="text" maxlength="16" placeholder="Ej. Luis, Sofi, Tío Beto..." />
+              </label>
+              <button id="btn-create-room" type="button" class="ink-btn primary">➕ CREAR SALA NUEVA</button>
+            </div>
+            <div class="entry-join-row">
+              <span>¿Ya tienen código?</span>
+              <input id="input-room-code" class="code-input" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" />
+              <button id="btn-join-code" type="button" class="ink-btn">🚪 ENTRAR A SALA</button>
+            </div>
+            <div id="room-error-msg" class="room-error hidden"></div>
+          </div>
+
+          <!-- Active Room View (Once inside a 4-letter room) -->
+          <div id="room-active-box" class="room-active-box hidden">
+            <div class="lan-banner">
+              <div class="code-hero">
+                <div class="lan-title">CÓDIGO DE SALA (4 LETRAS)</div>
+                <div class="code-row">
+                  <span id="ui-room-code" class="big-room-code">----</span>
+                  <button id="btn-copy-url" type="button" class="ink-btn small primary">📋 Copiar Link de Invitación</button>
+                  <button id="btn-leave-room" type="button" class="ink-btn small">Salir</button>
+                </div>
+              </div>
+              <div id="ui-lobby-status" class="lobby-badge">🟢 Servidor Activo</div>
+            </div>
+
+            <div class="family-controls-bar">
+              <label>
+                Tu Nombre
+                <input id="input-player-name" type="text" maxlength="16" placeholder="Ej. Luis, Sofi..." />
+              </label>
+              <label>
+                Tu Facción
+                <select id="select-family-faction"></select>
+              </label>
+              <div class="team-pick-wrap">
+                <span>Tu Bando</span>
+                <div class="team-pick-btns">
+                  <button id="btn-join-ally" type="button" class="ink-btn small ally-btn">🔵 Azul</button>
+                  <button id="btn-join-enemy" type="button" class="ink-btn small enemy-btn">🔴 Rojo</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4 vs 4 ROSTER BOARD (Empty slots auto-fill with AI Bots!) -->
+            <div class="roster-grid">
+              <div class="roster-col ally-col">
+                <div class="roster-head">🔵 EQUIPO AZUL (<span id="cnt-ally">0</span>/4)</div>
+                <div id="roster-ally" class="roster-slots"></div>
+              </div>
+              <div class="roster-col enemy-col">
+                <div class="roster-head">🔴 EQUIPO ROJO (<span id="cnt-enemy">0</span>/4)</div>
+                <div id="roster-enemy" class="roster-slots"></div>
+              </div>
+            </div>
+
+            <div class="family-host-bar">
+              <div id="host-only-controls" class="inline-selects" style="grid-template-columns: 1.2fr 0.9fr 0.8fr;">
+                <label>
+                  Mapa de la Sala
+                  <select id="select-family-map"></select>
+                </label>
+                <label>
+                  Bots de Relleno
+                  <select id="select-family-diff">
+                    <option value="easy">Recluta</option>
+                    <option value="normal" selected>Veterano</option>
+                    <option value="hard">General</option>
+                  </select>
+                </label>
+                <label>
+                  Duración
+                  <select id="select-family-duration">
+                    <option value="300">5 min</option>
+                    <option value="600" selected>10 min</option>
+                    <option value="900">15 min</option>
+                    <option value="1200">20 min</option>
+                  </select>
+                </label>
+              </div>
+              <div class="start-actions family-start-row">
+                <button id="btn-family-howto" type="button" class="ink-btn howto-btn">📖 ¿Cómo Jugar?</button>
+                <button id="btn-family-start" type="button" class="ink-btn primary big">¡EMPEZAR 4 vs 4! ▶</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAUSE MODAL -->
+    <section id="pause-screen" class="modal-backdrop hidden">
+      <div class="newspaper-sheet compact">
+        <h2 class="game-title small">INTERMEDIO DEL NOTICIERO</h2>
+        <p class="pause-sub">Partida en pausa. Revisa tus órdenes o vuelve a la carga.</p>
+        <div class="pause-actions">
+          <button id="btn-resume" class="ink-btn primary">Reanudar Partida</button>
+          <button id="btn-pause-howto" class="ink-btn">📖 Ver Instructivo</button>
+          <button id="btn-restart" class="ink-btn">Reiniciar Mapa</button>
+          <button id="btn-to-menu" class="ink-btn">Volver al Menú / Sala</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE FRIENDLY HOW-TO-PLAY MODAL -->
+    <section id="howto-screen" class="modal-backdrop hidden" role="dialog" aria-label="Instructivo de cómo jugar">
+      <div class="newspaper-sheet howto-sheet">
+        <div class="paper-masthead compact-head">
+          <div class="masthead-meta">
+            <span>MANUAL DEL RECLUTA · EDICIÓN ILUSTRADA</span>
+            <span>PC · iOS · ANDROID</span>
+          </div>
+          <h2 class="game-title small">📖 ¿CÓMO JUGAR INK &amp; IRON?</h2>
+        </div>
+
+        <div class="howto-tabs" id="howto-tabs">
+          <button type="button" class="howto-tab active" data-step="0">1. Objetivo</button>
+          <button type="button" class="howto-tab" data-step="1">2. Controles</button>
+          <button type="button" class="howto-tab" data-step="2">3. Construir ⚡</button>
+          <button type="button" class="howto-tab" data-step="3">4. Familia 4v4</button>
+        </div>
+
+        <div class="howto-body">
+          <div class="howto-page" data-step="0">
+            <p class="howto-lead">¡Es súper fácil! Tú eres el <b>Comandante en el campo</b>: corre, dispara, toma zonas y arma tu ejército para destruir el Cuartel General enemigo en <b>10 minutos</b>.</p>
+            <div class="howto-cards">
+              <div class="howto-card">
+                <div class="hc-icon">🏴</div>
+                <h3>1. Captura Sectores</h3>
+                <p>Párate junto a una <b>bandera gris</b> unos segundos (¡más rápido en grupo!) para tomar el sector y ganar Bonos.</p>
+              </div>
+              <div class="howto-card">
+                <div class="hc-icon">🛡</div>
+                <h3>2. Rompe los Escudos</h3>
+                <p>El <b>HQ enemigo</b> está protegido por Escudos. Destrúyelos (o usa Artillería) para demoler su base.</p>
+              </div>
+              <div class="howto-card">
+                <div class="hc-icon">🏆</div>
+                <h3>3. Gana de 3 Formas</h3>
+                <p>Destruye el <b>HQ rival</b>, domina la mayoría de sectores por 45s, o gana por ventaja al final de <i>¡Última Edición!</i>.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="howto-page hidden" data-step="1">
+            <p class="howto-lead"><b>En Celular (iOS/Android):</b> Joystick izquierdo para caminar y botón <b>🔥 DISPARAR</b> con <b>auto-apuntado inteligente</b>. Cuando pises una plataforma tuya, aparece el botón dorado <b>⚡ CONSTRUIR</b>.</p>
+            <div class="controls-grid">
+              <div class="ctrl-item"><kbd>W A S D</kbd><div><b>Moverte (o Joystick Izq.)</b><span>Corre por el mapa y recoge monedas doradas.</span></div></div>
+              <div class="ctrl-item"><kbd>CLIC / 🔥</kbd><div><b>Disparar</b><span>En celular apunta automáticamente al enemigo más cercano.</span></div></div>
+              <div class="ctrl-item"><kbd>ESPACIO / 💨</kbd><div><b>Esquive Elástico</b><span>Dash rápido que esquiva balas por un instante.</span></div></div>
+              <div class="ctrl-item"><kbd>E / ⚡</kbd><div><b>Construir / Mejorar</b><span>Acércate a una plataforma circular de tu color y tócalo.</span></div></div>
+              <div class="ctrl-item"><kbd>Q / 📣</kbd><div><b>Silbato de Mando</b><span>Llama a tus soldados y tanques cercanos para atacar juntos.</span></div></div>
+              <div class="ctrl-item"><kbd>F / ★</kbd><div><b>Habilidad Suprema</b><span>Al llegar al 100%, suelta el ataque especial de tu facción.</span></div></div>
+            </div>
+          </div>
+
+          <div class="howto-page hidden" data-step="2">
+            <p class="howto-lead"><b>Regla de Oro (estilo LEGO Star Wars III):</b> Cada sector tiene 1 plataforma con rayo <b>⚡</b> y plataformas normales <b>+</b>.</p>
+            <div class="howto-flow">
+              <span class="flow-pill">1. Captura Bandera</span>
+              <span>➜</span>
+              <span class="flow-pill gold">2. Pon Generador ⚡ (100 ⚙)</span>
+              <span>➜</span>
+              <span class="flow-pill">3. Se encienden cables y pads +</span>
+              <span>➜</span>
+              <span class="flow-pill">4. ¡Crea tu Armada!</span>
+            </div>
+            <div class="struct-mini-grid">
+              <div class="sm-item"><span>⚡</span><b>Generador (1)</b> — Da +18 Bonos/s y enciende el sector. ¡Si te lo rompen, todo se apaga!</div>
+              <div class="sm-item"><span>⛺</span><b>Cuartel (2)</b> — Saca soldados automáticamente. Nv2 añade Bazuca anti-tanque.</div>
+              <div class="sm-item"><span>🎯</span><b>Torreta (3)</b> — Defiende tu sector sola. Nv2 perfora tanques enemigos.</div>
+              <div class="sm-item"><span>🚜</span><b>Taller Blindado (4)</b> — Construye el tanque especial de tu facción.</div>
+              <div class="sm-item"><span>🛡</span><b>Búnker (5)</b> — Da +30% armadura a tus edificios del sector.</div>
+              <div class="sm-item"><span>💣</span><b>Artillería (6)</b> — Bombardea bases y escudos enemigos desde muy lejos.</div>
+            </div>
+          </div>
+
+          <div class="howto-page hidden" data-step="3">
+            <p class="howto-lead"><b>¡Juega 4 vs 4 en Año Nuevo con tu familia sin instalar apps!</b></p>
+            <div class="tips-list">
+              <div class="tip-row"><span>📶</span><div><b>Mismo Wi-Fi:</b> Abre <code>server.py</code> en la laptop. Todos en iPhone (Safari) o Android (Chrome) abren la dirección <b>http://192.168.x.x:8093</b> que sale en la pestaña <i>Sala Familiar 4v4</i>.</div></div>
+              <div class="tip-row"><span>🤖</span><div><b>Auto-relleno con IA:</b> ¿Son 3, 5 o 6 familiares? ¡No hay problema! Todos los espacios vacíos de Azul o Rojo se llenan automáticamente con Bots IA.</div></div>
+              <div class="tip-row"><span>⚙</span><div><b>Dinero individual:</b> Cada jugador tiene su propia bolsa de Bonos y recibe ingresos de los Generadores de su equipo; ¡nadie se gasta el dinero de los demás!</div></div>
+              <div class="tip-row"><span>📱</span><div><b>Tip para iPhone/Android:</b> Gira el teléfono en horizontal y si quieres pantalla completa, dale a <i>"Agregar a pantalla de inicio"</i>.</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="howto-footer">
+          <button id="btn-howto-prev" type="button" class="ink-btn small">◀ Anterior</button>
+          <span id="howto-step-indicator" class="howto-counter">Paso 1 de 4</span>
+          <div class="howto-right-btns">
+            <button id="btn-howto-next" type="button" class="ink-btn primary small">Siguiente ▶</button>
+            <button id="btn-howto-close" type="button" class="ink-btn small">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VICTORY / DEFEAT NEWSPAPER FRONT PAGE -->
+    <section id="end-screen" class="modal-backdrop hidden">
+      <div class="newspaper-sheet compact">
+        <div class="masthead-meta">
+          <span>EDICIÓN EXTRAORDINARIA</span>
+          <span id="end-duration">09:45</span>
+        </div>
+        <h2 id="end-headline" class="game-title small">¡VICTORIA EN EL FRENTE!</h2>
+        <p id="end-subline" class="pause-sub">El Equipo Azul demolió el Cuartel General enemigo.</p>
+        <div id="end-stats" class="stats-grid"></div>
+        <div class="pause-actions">
+          <button id="btn-play-again" class="ink-btn primary">¡Revancha Inmediata!</button>
+          <button id="btn-end-menu" class="ink-btn">Volver al Menú / Sala Familiar</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="src/config.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/network.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
