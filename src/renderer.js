@@ -546,7 +546,9 @@ window.InkIron = window.InkIron || {};
           ctx.fillStyle = pad.isGen ? "#b45309" : INK;
           ctx.fillText(pad.isGen ? "⚡" : "+", 0, 1);
         } else {
-          this._drawStructure(ctx, pad.structure, engine);
+          try {
+            this._drawStructure(ctx, pad.structure, engine);
+          } catch (_) {}
         }
 
         ctx.restore();
@@ -644,15 +646,6 @@ window.InkIron = window.InkIron || {};
           else ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 23);
         }
         ctx.closePath(); ctx.fill(); ctx.stroke();
-
-      // White armband + crisp Red Cross on Medics!
-      if (isMedicUnit) {
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath(); ctx.arc(0, -16, 4.8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#dc2626";
-        ctx.fillRect(-1.2, -19, 2.4, 6);
-        ctx.fillRect(-3, -17.2, 6, 2.4);
-      }
         ctx.fillStyle = teamCol;
         ctx.fillRect(-12, -5, 24, 10); ctx.strokeRect(-12, -5, 24, 10);
       } else if (st.type === "artillery") {

@@ -11,25 +11,33 @@ window.InkIron = window.InkIron || {};
     height: 1320,
     matchDuration: 600,
     blitzDuration: 120,
-    baseIncome: 8,         // Tighter passive income so every Brass Bolt counts!
-    startingBolts: 220,
-    reinforceCost: 180,
-    reinforceCooldown: 28,
+    baseIncome: 3,         // Tight passive income scaled by match duration!
+    startingBolts: 140,
+    reinforceCost: 190,
+    reinforceCooldown: 30,
     dominationHoldSec: 45,
     dominationTargetSectors: 5
+  };
+
+  ns.getEconomyMult = function (durationSec) {
+    const d = Number(durationSec) || 600;
+    if (d <= 360) return 1.05;  // 5 min: Relámpago (rápida)
+    if (d <= 660) return 0.55;  // 10 min: Estándar táctica
+    if (d <= 960) return 0.38;  // 15 min: Guerra larga (lenta)
+    return 0.28;                // 20 min: Campaña total (muy lenta)
   };
 
   // Tactical Field Shop (Permanent Commander upgrades + Expensive Consumable Strikes!)
   ns.SHOP = {
     upgrades: {
-      weapon: { id: "weapon", icon: "🔫", name: "Armamento", desc: "+22% daño y cadencia", costs: [180, 360, 620, 950], maxLv: 4 },
-      armor:  { id: "armor",  icon: "🛡", name: "Blindaje",  desc: "+75 vida máx. y cura", costs: [170, 340, 580, 880], maxLv: 4 },
-      boots:  { id: "boots",  icon: "👟", name: "Botas",     desc: "+10% velocidad y dash", costs: [150, 300, 520, 800], maxLv: 4 }
+      weapon: { id: "weapon", icon: "🔫", name: "Armamento", desc: "+22% daño y cadencia", costs: [220, 440, 760, 1180], maxLv: 4 },
+      armor:  { id: "armor",  icon: "🛡", name: "Blindaje",  desc: "+75 vida máx. y cura", costs: [200, 400, 700, 1100], maxLv: 4 },
+      boots:  { id: "boots",  icon: "👟", name: "Botas",     desc: "+10% velocidad y dash", costs: [180, 360, 620, 980],  maxLv: 4 }
     },
     calls: {
-      medics:  { id: "medics",  icon: "🏥", name: "Pelotón Médico",     cost: 240, cd: 24, desc: "3 Médicos de campo curan aliados en el frente." },
-      bomber:  { id: "bomber",  icon: "✈️", name: "Pasada Bombarderos", cost: 480, cd: 36, desc: "Avión suelta 6 bombas sobre búnkeres y escudos." },
-      tank:    { id: "tank",    icon: "🚜", name: "Tanque Express",     cost: 560, cd: 42, desc: "Despliega un tanque directo a tu posición." },
+      medics:  { id: "medics",  icon: "🏥", name: "Pelotón Médico",     cost: 260, cd: 26, desc: "3 Médicos de campo curan aliados en el frente." },
+      bomber:  { id: "bomber",  icon: "✈️", name: "Pasada Bombarderos", cost: 540, cd: 38, desc: "Avión suelta 6 bombas sobre búnkeres y escudos." },
+      tank:    { id: "tank",    icon: "🚜", name: "Tanque Express",     cost: 620, cd: 44, desc: "Despliega un tanque directo a tu posición." },
       donate:  { id: "donate",  icon: "🤝", name: "Enviar 150⚙ Aliado", cost: 150, cd: 8,  desc: "Transfiere 150 Bonos a un compañero de equipo." }
     }
   };
@@ -195,16 +203,16 @@ window.InkIron = window.InkIron || {};
     generator: {
       id: "generator", key: "1", icon: "⚡",
       name: "Generador Dínamo", lv2Name: "Turbina Doble", lv3Name: "Planta Industrial Nv3",
-      cost: 100, upgradeCost: 200, lv3Cost: 420,
-      buildTime: 3.2, hp: 500, lv2Hp: 850, lv3Hp: 1350,
-      income: 12, lv2Income: 24, lv3Income: 42,
-      desc: "Energiza el sector (+12/+24/+42 ⚙/s). Nv3 aguanta asedio pesado.",
+      cost: 120, upgradeCost: 240, lv3Cost: 460,
+      buildTime: 3.4, hp: 500, lv2Hp: 850, lv3Hp: 1350,
+      income: 7, lv2Income: 12, lv3Income: 18,
+      desc: "Energiza el sector y produce Bonos (escala según duración de partida).",
       onlyGeneratorPad: true
     },
     barracks: {
       id: "barracks", key: "2", icon: "⛺",
       name: "Cuartel Infantería", lv2Name: "Cuartel de Asalto", lv3Name: "Cuartel Médico-Élite Nv3",
-      cost: 130, upgradeCost: 220, lv3Cost: 400,
+      cost: 140, upgradeCost: 250, lv3Cost: 480,
       buildTime: 3.8, hp: 560, lv2Hp: 880, lv3Hp: 1300,
       spawnInterval: 13.5, maxAlive: 5,
       desc: "Saca soldados. Nv2 añade Bazuca; Nv3 suma Médico de Pelotón + Élite."
@@ -212,7 +220,7 @@ window.InkIron = window.InkIron || {};
     turret: {
       id: "turret", key: "3", icon: "🎯",
       name: "Torreta Defensiva", lv2Name: "Cañón Flak Nv2", lv3Name: "Torre Antitanque Nv3",
-      cost: 120, upgradeCost: 200, lv3Cost: 380,
+      cost: 125, upgradeCost: 220, lv3Cost: 440,
       buildTime: 3.0, hp: 480, lv2Hp: 780, lv3Hp: 1200,
       range: 340, lv2Range: 420, lv3Range: 480,
       fireRate: 0.32, lv2FireRate: 0.65, lv3FireRate: 0.48,
@@ -222,7 +230,7 @@ window.InkIron = window.InkIron || {};
     factory: {
       id: "factory", key: "4", icon: "🚜",
       name: "Taller Blindado", lv2Name: "Fábrica Pesada", lv3Name: "Planta Súper-Tanque Nv3",
-      cost: 260, upgradeCost: 340, lv3Cost: 620,
+      cost: 290, upgradeCost: 440, lv3Cost: 760,
       buildTime: 5.5, hp: 680, lv2Hp: 1080, lv3Hp: 1650,
       spawnInterval: 28, maxAlive: 2,
       desc: "Produce tanques. Nv3 despliega un Súper-Tanque colosal."
@@ -230,7 +238,7 @@ window.InkIron = window.InkIron || {};
     bunker: {
       id: "bunker", key: "5", icon: "🛡",
       name: "Búnker de Escudo", lv2Name: "Fortín Reflector", lv3Name: "Ciudadela de Hierro Nv3",
-      cost: 150, upgradeCost: 210, lv3Cost: 390,
+      cost: 160, upgradeCost: 260, lv3Cost: 480,
       buildTime: 3.4, hp: 940, lv2Hp: 1480, lv3Hp: 2250,
       armorBonus: 0.30, range: 320,
       desc: "Da armadura al sector (+30%/+45% Nv3) y ralentiza atacantes."
@@ -238,7 +246,7 @@ window.InkIron = window.InkIron || {};
     artillery: {
       id: "artillery", key: "6", icon: "💣",
       name: "Cañón Artillería", lv2Name: "Batería de Obuses", lv3Name: "Gran Berta Nv3",
-      cost: 320, upgradeCost: 320, lv3Cost: 540,
+      cost: 340, upgradeCost: 480, lv3Cost: 790,
       buildTime: 6.0, hp: 540, lv2Hp: 860, lv3Hp: 1320,
       range: 1080, fireRate: 12.5, dmg: 115,
       desc: "Bombardea estructuras y escudos. Nv2 salva triple; Nv3 salva de 4 obuses."

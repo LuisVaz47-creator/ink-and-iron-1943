@@ -1012,7 +1012,8 @@ window.InkIron = window.InkIron || {};
         if (sec.owner === "enemy") enemySecCount++;
       }
 
-      // Team generator income shared cleanly into every teammate's personal wallet
+      // Team generator income scaled by match duration (longer matches = slower, deeper economy!)
+      const econMult = ns.getEconomyMult(this.matchDuration);
       for (const team of ["ally", "enemy"]) {
         let rate = ns.WORLD.baseIncome;
         let genCount = 0;
@@ -1022,18 +1023,19 @@ window.InkIron = window.InkIron || {};
             genCount++;
             const def = ns.STRUCTURES.generator;
             let genInc = st.level >= 3 ? def.lv3Income : st.level === 2 ? def.lv2Income : def.income;
-            if (pad.sector.isCenter) genInc *= 1.35;
-            if (this.teamSize >= 4) genInc *= 0.55;
+            if (pad.sector.isCenter) genInc *= 1.30;
+            if (this.teamSize >= 4) genInc *= 0.34;
             rate += genInc;
           }
         }
-        if (this.phase >= 3) rate *= 1.25;
-        if (this.blitzTriggered) rate *= 2.0;
+        rate *= econMult;
+        if (this.phase >= 3) rate *= 1.20;
+        if (this.blitzTriggered) rate *= 1.85;
 
         const diff = team === "ally" ? enemySecCount - allySecCount : allySecCount - enemySecCount;
-        if (diff >= 2) rate *= 1.18;
+        if (diff >= 2) rate *= 1.15;
 
-        this.incomeRate[team] = Math.round(rate);
+        this.incomeRate[team] = Math.max(1, Math.round(rate));
       }
 
       for (const cmd of this.commanders) {
@@ -1070,14 +1072,15 @@ window.InkIron = window.InkIron || {};
       sec.owner = team;
       sec.captureTeam = team;
       sec.captureProgress = 1;
-      const bonus = sec.isCenter ? 220 : 140;
+      const econMult = ns.getEconomyMult(this.matchDuration);
+      const bonus = Math.max(25, Math.round((sec.isCenter ? 150 : 85) * econMult));
 
-      // Award bonus to nearby teammates (or all teammates at 60%)
+      // Award bonus to nearby teammates (30% for distant teammates)
       for (const cmd of this.commanders) {
         if (cmd.team !== team) continue;
         const near = dist(cmd.x, cmd.y, sec.x, sec.y) < 260;
-        cmd.bolts += near ? bonus : Math.round(bonus * 0.5);
-        if (near) cmd.ultCharge = Math.min(100, cmd.ultCharge + 18);
+        cmd.bolts += near ? bonus : Math.round(bonus * 0.30);
+        if (near) cmd.ultCharge = Math.min(100, cmd.ultCharge + 16);
       }
 
       for (const pad of sec.pads) {
@@ -1092,14 +1095,16 @@ window.InkIron = window.InkIron || {};
         ns.Audio.playCapture();
         this._addPopText(sec.x, sec.y - 40, `¡SECTOR CAPTURADO! +${bonus} ⚙`, "#ffd24c");
       }
-      this.onNews(`¡${ns.TEAMS[team].name} capturó ${sec.name}!`);
+      this.onNews(`¡${ns.TEAMS[team].name} capturó ${sec.name} (+${bonus} ⚙)!`);
       this._spawnRing(sec.x, sec.y, this.getTeamColor(team), 95);
     }
 
     _updateSupplyDrops(dt) {
+      const econMult = ns.getEconomyMult(this.matchDuration);
+      const dropVal = Math.max(60, Math.round(180 * econMult));
       this.supplyTimer -= dt;
       if (this.supplyTimer <= 0) {
-        this.supplyTimer = 85;
+        this.supplyTimer = this.matchDuration <= 360 ? 55 : this.matchDuration <= 660 ? 90 : this.matchDuration <= 960 ? 115 : 140;
         const count = this.teamSize >= 4 ? 2 : 1;
         const allyCnt = this.sectors.filter(s => s.owner === "ally").length;
         const enemyCnt = this.sectors.filter(s => s.owner === "enemy").length;
@@ -1118,7 +1123,7 @@ window.InkIron = window.InkIron || {};
             pulse: 0
           });
         }
-        this.onNews("¡CAJAS DE SUMINISTROS EN PARACAÍDAS! Corre al centro por +200 Bonos.");
+        this.onNews(`¡CAJAS DE SUMINISTROS EN PARACAÍDAS! Corre al centro por +${dropVal} Bonos.`);
       }
 
       for (let i = this.supplyDrops.length - 1; i >= 0; i--) {
@@ -1135,13 +1140,13 @@ window.InkIron = window.InkIron || {};
           for (const cmd of this.commanders) {
             if (cmd.alive && dist(cmd.x, cmd.y, drop.x, drop.y) < 46) {
               drop.collected = true;
-              cmd.bolts += 200;
-              cmd.ultCharge = Math.min(100, cmd.ultCharge + 28);
+              cmd.bolts += dropVal;
+              cmd.ultCharge = Math.min(100, cmd.ultCharge + 25);
               if (cmd.playerId === this.localPlayerId) {
-                this.stats.boltsCollected += 200;
+                this.stats.boltsCollected += dropVal;
                 ns.Audio.playCapture();
               }
-              this._addPopText(drop.x, drop.y - 26, `${cmd.name} +200 ⚙`, "#ffd24c");
+              this._addPopText(drop.x, drop.y - 26, `${cmd.name} +${dropVal} ⚙`, "#ffd24c");
               this._spawnPuff(drop.x, drop.y, 12, "#ffd24c");
               break;
             }
@@ -1938,12 +1943,13 @@ window.InkIron = window.InkIron || {};
       if (ownerCmd) ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + 1.2);
       if (u.hp <= 0) {
         u.alive = false;
-        const dropMult = ((ownerCmd && ownerCmd.faction.stats.coinDropMult) || 1) + (u.faction.id === "winter" ? 0.25 : 0);
+        const lootScale = clamp(ns.getEconomyMult(this.matchDuration) + 0.12, 0.45, 1.15);
+        const dropMult = (((ownerCmd && ownerCmd.faction.stats.coinDropMult) || 1) + (u.faction.id === "winter" ? 0.25 : 0)) * lootScale;
 
         if (u.kind === "commander") {
           u.respawnTimer = 6.0;
           this._spawnExplosion(u.x, u.y, 46);
-          this._spawnCoins(u.x, u.y, 6, Math.round(18 * dropMult));
+          this._spawnCoins(u.x, u.y, 5, Math.max(4, Math.round(12 * dropMult)));
           this._addPopText(u.x, u.y - 30, "¡K.O.!", "#ffd24c");
           if (ownerCmd) ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + 16);
           if (attackerTeam === this.getLocalTeam()) this.stats.kills++;
@@ -1956,7 +1962,7 @@ window.InkIron = window.InkIron || {};
         } else {
           const isTank = u.kind === "tank";
           this._spawnExplosion(u.x, u.y, isTank ? 42 : 18);
-          this._spawnCoins(u.x, u.y, isTank ? 5 : 2, Math.round((isTank ? 18 : 11) * dropMult));
+          this._spawnCoins(u.x, u.y, isTank ? 4 : 2, Math.max(3, Math.round((isTank ? 12 : 7) * dropMult)));
           if (ownerCmd) ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + (isTank ? 10 : 3));
           if (attackerTeam === this.getLocalTeam()) this.stats.kills++;
         }
@@ -1975,7 +1981,8 @@ window.InkIron = window.InkIron || {};
         const victimTeam = st.team;
         pad.structure = null;
         this._spawnExplosion(pad.x, pad.y, 52);
-        this._spawnCoins(pad.x, pad.y, wasGen ? 6 : 4, 22);
+        const lootScale = clamp(ns.getEconomyMult(this.matchDuration) + 0.12, 0.45, 1.15);
+        this._spawnCoins(pad.x, pad.y, wasGen ? 5 : 3, Math.max(5, Math.round(14 * lootScale)));
         const lc = this.getLocalCommander();
         if (lc && dist(pad.x, pad.y, lc.x, lc.y) < 750) {
           ns.Audio.playExplosion(true);
@@ -1983,7 +1990,7 @@ window.InkIron = window.InkIron || {};
         }
         if (wasGen) {
           if (ownerCmd) {
-            ownerCmd.bolts += 100;
+            ownerCmd.bolts += Math.max(35, Math.round(90 * ns.getEconomyMult(this.matchDuration)));
             ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + 14);
           }
           if (victimTeam === this.getLocalTeam()) {
@@ -2001,7 +2008,8 @@ window.InkIron = window.InkIron || {};
       if (sn.hp <= 0) {
         sn.alive = false;
         this._spawnExplosion(sn.x, sn.y, 58);
-        this._spawnCoins(sn.x, sn.y, 7, 25);
+        const lootScale = clamp(ns.getEconomyMult(this.matchDuration) + 0.12, 0.45, 1.15);
+        this._spawnCoins(sn.x, sn.y, 6, Math.max(6, Math.round(16 * lootScale)));
         ns.Audio.playExplosion(true);
         this.shake = 12;
         const stillUp = this.hasActiveShield(sn.team);
@@ -2029,7 +2037,8 @@ window.InkIron = window.InkIron || {};
     _breakCrate(cr) {
       cr.alive = false;
       this._spawnPuff(cr.x, cr.y, 8, "#d5c59e");
-      this._spawnCoins(cr.x, cr.y, 3, 16);
+      const lootScale = clamp(ns.getEconomyMult(this.matchDuration) + 0.12, 0.45, 1.15);
+      this._spawnCoins(cr.x, cr.y, 3, Math.max(4, Math.round(10 * lootScale)));
     }
 
     _spawnCoins(x, y, count, valueEach) {

@@ -11,23 +11,35 @@ import time
 WORLD_DEFAULTS = {
     "matchDuration": 600.0,
     "blitzDuration": 120.0,
-    "baseIncome": 8.0,
-    "startingBolts": 220.0,
-    "reinforceCost": 180.0,
-    "reinforceCooldown": 28.0,
+    "baseIncome": 3.0,
+    "startingBolts": 140.0,
+    "reinforceCost": 190.0,
+    "reinforceCooldown": 30.0,
     "dominationHoldSec": 45.0,
 }
 
+
+def get_economy_mult(duration_sec: float) -> float:
+    d = float(duration_sec or 600.0)
+    if d <= 360.0:
+        return 1.05   # 5 min: Relámpago (rápida)
+    if d <= 660.0:
+        return 0.55   # 10 min: Estándar táctica
+    if d <= 960.0:
+        return 0.38   # 15 min: Guerra larga (lenta)
+    return 0.28       # 20 min: Campaña total (muy lenta)
+
+
 SHOP_UPGRADES = {
-    "weapon": [180, 360, 620, 950],
-    "armor":  [170, 340, 580, 880],
-    "boots":  [150, 300, 520, 800],
+    "weapon": [220, 440, 760, 1180],
+    "armor":  [200, 400, 700, 1100],
+    "boots":  [180, 360, 620, 980],
 }
 
 SHOP_CALLS = {
-    "medics": {"cost": 240, "cd": 24.0},
-    "bomber": {"cost": 480, "cd": 36.0},
-    "tank":   {"cost": 560, "cd": 42.0},
+    "medics": {"cost": 260, "cd": 26.0},
+    "bomber": {"cost": 540, "cd": 38.0},
+    "tank":   {"cost": 620, "cd": 44.0},
     "donate": {"cost": 150, "cd": 8.0},
 }
 
@@ -72,12 +84,12 @@ FACTIONS = {
 }
 
 STRUCTURES = {
-    "generator": {"cost": 100, "upgradeCost": 200, "lv3Cost": 420, "buildTime": 3.2, "hp": 500, "lv2Hp": 850, "lv3Hp": 1350, "income": 12, "lv2Income": 24, "lv3Income": 42, "onlyGen": True},
-    "barracks": {"cost": 130, "upgradeCost": 220, "lv3Cost": 400, "buildTime": 3.8, "hp": 560, "lv2Hp": 880, "lv3Hp": 1300, "spawnInterval": 13.5, "maxAlive": 5},
-    "turret": {"cost": 120, "upgradeCost": 200, "lv3Cost": 380, "buildTime": 3.0, "hp": 480, "lv2Hp": 780, "lv3Hp": 1200, "range": 340, "lv2Range": 420, "lv3Range": 480, "fireRate": 0.32, "lv2FireRate": 0.65, "lv3FireRate": 0.48, "dmg": 15, "lv2Dmg": 44, "lv3Dmg": 64},
-    "factory": {"cost": 260, "upgradeCost": 340, "lv3Cost": 620, "buildTime": 5.5, "hp": 680, "lv2Hp": 1080, "lv3Hp": 1650, "spawnInterval": 28.0, "maxAlive": 2},
-    "bunker": {"cost": 150, "upgradeCost": 210, "lv3Cost": 390, "buildTime": 3.4, "hp": 940, "lv2Hp": 1480, "lv3Hp": 2250, "armorBonus": 0.30, "range": 320},
-    "artillery": {"cost": 320, "upgradeCost": 320, "lv3Cost": 540, "buildTime": 6.0, "hp": 540, "lv2Hp": 860, "lv3Hp": 1320, "range": 1080, "fireRate": 12.5, "dmg": 115},
+    "generator": {"cost": 120, "upgradeCost": 240, "lv3Cost": 460, "buildTime": 3.4, "hp": 500, "lv2Hp": 850, "lv3Hp": 1350, "income": 7, "lv2Income": 12, "lv3Income": 18, "onlyGen": True},
+    "barracks": {"cost": 140, "upgradeCost": 250, "lv3Cost": 480, "buildTime": 3.8, "hp": 560, "lv2Hp": 880, "lv3Hp": 1300, "spawnInterval": 13.5, "maxAlive": 5},
+    "turret": {"cost": 125, "upgradeCost": 220, "lv3Cost": 440, "buildTime": 3.0, "hp": 480, "lv2Hp": 780, "lv3Hp": 1200, "range": 340, "lv2Range": 420, "lv3Range": 480, "fireRate": 0.32, "lv2FireRate": 0.65, "lv3FireRate": 0.48, "dmg": 15, "lv2Dmg": 44, "lv3Dmg": 64},
+    "factory": {"cost": 290, "upgradeCost": 440, "lv3Cost": 760, "buildTime": 5.5, "hp": 680, "lv2Hp": 1080, "lv3Hp": 1650, "spawnInterval": 28.0, "maxAlive": 2},
+    "bunker": {"cost": 160, "upgradeCost": 260, "lv3Cost": 480, "buildTime": 3.4, "hp": 940, "lv2Hp": 1480, "lv3Hp": 2250, "armorBonus": 0.30, "range": 320},
+    "artillery": {"cost": 340, "upgradeCost": 480, "lv3Cost": 790, "buildTime": 6.0, "hp": 540, "lv2Hp": 860, "lv3Hp": 1320, "range": 1080, "fireRate": 12.5, "dmg": 115},
 }
 
 TANKS = {
@@ -184,8 +196,8 @@ class ServerMatchEngine:
         self.domination_team = None
         self.domination_timer = 0.0
 
-        self.income_rate = {"ally": 12, "enemy": 12}
-        self.supply_timer = 75.0
+        self.income_rate = {"ally": 5, "enemy": 5}
+        self.supply_timer = 50.0 if self.match_duration <= 360 else (85.0 if self.match_duration <= 660 else (110.0 if self.match_duration <= 960 else 135.0))
         self.next_id = 1
 
         self.pending_news: list[str] = []
@@ -705,6 +717,7 @@ class ServerMatchEngine:
             elif sec["owner"] == "enemy":
                 enemy_cnt += 1
 
+        econ_mult = get_economy_mult(self.match_duration)
         for team in ("ally", "enemy"):
             rate = WORLD_DEFAULTS["baseIncome"]
             for p in self.pads:
@@ -713,18 +726,19 @@ class ServerMatchEngine:
                     gdef = STRUCTURES["generator"]
                     ginc = gdef["lv3Income"] if st["level"] >= 3 else (gdef["lv2Income"] if st["level"] == 2 else gdef["income"])
                     if p["sector"]["isCenter"]:
-                        ginc *= 1.35
+                        ginc *= 1.30
                     if self.team_size >= 4:
-                        ginc *= 0.55
+                        ginc *= 0.34
                     rate += ginc
+            rate *= econ_mult
             if self.phase >= 3:
-                rate *= 1.25
+                rate *= 1.20
             if self.blitz:
-                rate *= 2.0
+                rate *= 1.85
             diff = (enemy_cnt - ally_cnt) if team == "ally" else (ally_cnt - enemy_cnt)
             if diff >= 2:
-                rate *= 1.18
-            self.income_rate[team] = round(rate)
+                rate *= 1.15
+            self.income_rate[team] = max(1, round(rate))
 
         for cmd in self.commanders:
             r = float(self.income_rate[cmd["team"]])
@@ -751,25 +765,28 @@ class ServerMatchEngine:
 
     def _complete_capture(self, sec: dict, team: str):
         sec["owner"], sec["captureTeam"], sec["captureProgress"] = team, team, 1.0
-        bonus = 220 if sec["isCenter"] else 140
+        econ_mult = get_economy_mult(self.match_duration)
+        bonus = max(25, round((150 if sec["isCenter"] else 85) * econ_mult))
         for cmd in self.commanders:
             if cmd["team"] != team:
                 continue
             near = dist(cmd["x"], cmd["y"], sec["x"], sec["y"]) < 260
-            cmd["bolts"] += bonus if near else round(bonus * 0.5)
+            cmd["bolts"] += bonus if near else round(bonus * 0.30)
             if near:
-                cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + 18.0)
+                cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + 16.0)
         for p in sec["pads"]:
             if p["structure"] and p["structure"]["team"] != team:
                 self._push_event("boom", p["x"], p["y"], r=45)
                 p["structure"] = None
-        self._push_news(f"¡{TEAMS[team]['name']} capturó {sec['name']}!")
+        self._push_news(f"¡{TEAMS[team]['name']} capturó {sec['name']} (+{bonus} ⚙)!")
         self._push_event("cap", sec["x"], sec["y"], tm=team, t=f"+{bonus} ⚙")
 
     def _update_supply_drops(self, dt: float):
+        econ_mult = get_economy_mult(self.match_duration)
+        drop_val = max(60, round(180 * econ_mult))
         self.supply_timer -= dt
         if self.supply_timer <= 0:
-            self.supply_timer = 85.0
+            self.supply_timer = 55.0 if self.match_duration <= 360 else (90.0 if self.match_duration <= 660 else (115.0 if self.match_duration <= 960 else 140.0))
             cnt = 2 if self.team_size >= 4 else 1
             ac = sum(1 for s in self.sectors if s["owner"] == "ally")
             ec = sum(1 for s in self.sectors if s["owner"] == "enemy")
@@ -778,7 +795,7 @@ class ServerMatchEngine:
                 dx = self.world_w / 2.0 + bias + (random.random() - 0.5) * 140
                 dy = self.world_h / 2.0 + ((-240 if k == 0 else 240) if cnt == 2 else 0) + (random.random() - 0.5) * 180
                 self.supply_drops.append({"x": dx, "y": dy, "altitude": 220.0, "landed": False})
-            self._push_news("¡CAJAS DE SUMINISTROS EN PARACAÍDAS! Corre al centro por +200 Bonos.")
+            self._push_news(f"¡CAJAS DE SUMINISTROS EN PARACAÍDAS! Corre al centro por +{drop_val} Bonos.")
 
         kept = []
         for d in self.supply_drops:
@@ -791,9 +808,9 @@ class ServerMatchEngine:
                 taken = False
                 for cmd in self.commanders:
                     if cmd["alive"] and dist(cmd["x"], cmd["y"], d["x"], d["y"]) < 46:
-                        cmd["bolts"] += 200
-                        cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + 28.0)
-                        self._push_event("cap", d["x"], d["y"], tm=cmd["team"], t=f"{cmd['name']} +200 ⚙")
+                        cmd["bolts"] += drop_val
+                        cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + 25.0)
+                        self._push_event("cap", d["x"], d["y"], tm=cmd["team"], t=f"{cmd['name']} +{drop_val} ⚙")
                         taken = True
                         break
                 if not taken:
@@ -1386,17 +1403,18 @@ class ServerMatchEngine:
             owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 1.2)
         if u["hp"] <= 0:
             u["alive"] = False
-            dm = (owner_cmd["fac"]["coinDropMult"] if owner_cmd else 1.0) + (0.25 if u["factionId"] == "winter" else 0.0)
+            loot_scale = clamp(get_economy_mult(self.match_duration) + 0.12, 0.45, 1.15)
+            dm = ((owner_cmd["fac"]["coinDropMult"] if owner_cmd else 1.0) + (0.25 if u["factionId"] == "winter" else 0.0)) * loot_scale
             if u["kind"] == "commander":
                 u["respawnTimer"] = 6.0
-                self._spawn_coins(u["x"], u["y"], 6, round(18 * dm))
+                self._spawn_coins(u["x"], u["y"], 5, max(4, round(12 * dm)))
                 self._push_event("boom", u["x"], u["y"], r=46, t="¡K.O.!")
                 if owner_cmd:
                     owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 16.0)
                 self._push_news(f"¡{u['name']} cayó fuera de combate!")
             else:
                 is_t = u["kind"] == "tank"
-                self._spawn_coins(u["x"], u["y"], 5 if is_t else 2, round((18 if is_t else 11) * dm))
+                self._spawn_coins(u["x"], u["y"], 4 if is_t else 2, max(3, round((12 if is_t else 7) * dm)))
                 if is_t:
                     self._push_event("boom", u["x"], u["y"], r=42)
                 if owner_cmd:
@@ -1412,10 +1430,11 @@ class ServerMatchEngine:
             was_gen = st["type"] == "generator"
             pad["structure"] = None
             self._push_event("boom", pad["x"], pad["y"], r=52)
-            self._spawn_coins(pad["x"], pad["y"], 6 if was_gen else 4, 22)
+            loot_scale = clamp(get_economy_mult(self.match_duration) + 0.12, 0.45, 1.15)
+            self._spawn_coins(pad["x"], pad["y"], 5 if was_gen else 3, max(5, round(14 * loot_scale)))
             if was_gen:
                 if owner_cmd:
-                    owner_cmd["bolts"] += 100
+                    owner_cmd["bolts"] += max(35, round(90 * get_economy_mult(self.match_duration)))
                     owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 14.0)
                 self._push_news(f"¡Generador destruido en {pad['sector']['name']}! Defensas apagadas.")
 
@@ -1424,7 +1443,8 @@ class ServerMatchEngine:
         if sn["hp"] <= 0:
             sn["alive"] = False
             self._push_event("boom", sn["x"], sn["y"], r=58)
-            self._spawn_coins(sn["x"], sn["y"], 7, 25)
+            loot_scale = clamp(get_economy_mult(self.match_duration) + 0.12, 0.45, 1.15)
+            self._spawn_coins(sn["x"], sn["y"], 6, max(6, round(16 * loot_scale)))
             up = self.has_active_shield(sn["team"])
             self._push_news(f"¡Cayó un Escudo del HQ de {TEAMS[sn['team']]['name']}!" if up else f"¡ESCUDO DEL HQ DE {TEAMS[sn['team']]['name'].upper()} CAÍDO!")
 
@@ -1438,7 +1458,8 @@ class ServerMatchEngine:
 
     def _break_crate(self, cr: dict):
         cr["alive"] = False
-        self._spawn_coins(cr["x"], cr["y"], 3, 16)
+        loot_scale = clamp(get_economy_mult(self.match_duration) + 0.12, 0.45, 1.15)
+        self._spawn_coins(cr["x"], cr["y"], 3, max(4, round(10 * loot_scale)))
 
     def _spawn_coins(self, x, y, count, val):
         if len(self.coins) > 55:
