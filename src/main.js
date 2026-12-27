@@ -61,8 +61,8 @@
     });
 
     // Show clean 1-line tip on iPhone Safari when not yet added to Home Screen
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    const isStandalone = window.navigator.standalone || window.matchMedia("(display-mode: fullscreen)").matches;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isStandalone = window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches;
     if (isIOS && !isStandalone) {
       $("ios-install-tip").classList.remove("hidden");
     }

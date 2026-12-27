@@ -4,14 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Ink &amp; Iron" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#171512" />
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
-  <link rel="manifest" href="manifest.json" />
+  <link rel="manifest" href="manifest.json?v=12" />
   <title>INK &amp; IRON: 1943 — Guerra Táctica 4v4</title>
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <div id="game-shell">
@@ -194,11 +195,11 @@
             <button id="btn-install-app" type="button" class="radio-pill install-pill hidden">📲 INSTALAR APP (SIN CHROME)</button>
             <button id="btn-menu-radio" type="button" class="radio-pill" title="Encender o apagar la música de trompetas del menú">📻 RADIO BOOTCAMP: CLIC PARA OÍR</button>
           </div>
-          <div id="ios-install-tip" class="ios-tip hidden">📲 En iPhone: toca <b>Compartir (⬆️)</b> → <b>"Agregar a inicio"</b> para jugarlo como App pantalla completa.</div>
+          <div id="ios-install-tip" class="ios-tip hidden">📲 <b>iPhone (ábrelo en Safari):</b> toca <b>Compartir (⬆️)</b> → <b>"Agregar a inicio"</b> y luego abre el <b>ícono nuevo</b> desde tu pantalla para jugar sin barra de navegador.</div>
           <h1 class="game-title">INK &amp; IRON: 1943</h1>
           <div class="mode-switcher">
             <button id="tab-solo" type="button" class="mode-tab active">🎮 Jugar Solo (con Bots IA)</button>
-            <button id="tab-family" type="button" class="mode-tab">🎉 Sala Familiar 4v4 (Wi-Fi Celulares)</button>
+            <button id="tab-family" type="button" class="mode-tab">🌐 Sala Online 4v4 (Con Código)</button>
           </div>
         </div>
 
@@ -433,12 +434,12 @@
           </div>
 
           <div class="howto-page hidden" data-step="3">
-            <p class="howto-lead"><b>¡Juega 4 vs 4 en Año Nuevo con tu familia sin instalar apps!</b></p>
+            <p class="howto-lead"><b>¡Juega 4 vs 4 online con tu familia o amigos desde cualquier lugar (Wi-Fi o datos 4G/5G)!</b></p>
             <div class="tips-list">
-              <div class="tip-row"><span>📶</span><div><b>Mismo Wi-Fi:</b> Abre <code>server.py</code> en la laptop. Todos en iPhone (Safari) o Android (Chrome) abren la dirección <b>http://192.168.x.x:8093</b> que sale en la pestaña <i>Sala Familiar 4v4</i>.</div></div>
-              <div class="tip-row"><span>🤖</span><div><b>Auto-relleno con IA:</b> ¿Son 3, 5 o 6 familiares? ¡No hay problema! Todos los espacios vacíos de Azul o Rojo se llenan automáticamente con Bots IA.</div></div>
-              <div class="tip-row"><span>⚙</span><div><b>Dinero individual:</b> Cada jugador tiene su propia bolsa de Bonos y recibe ingresos de los Generadores de su equipo; ¡nadie se gasta el dinero de los demás!</div></div>
-              <div class="tip-row"><span>📱</span><div><b>Tip para iPhone/Android:</b> Gira el teléfono en horizontal y si quieres pantalla completa, dale a <i>"Agregar a pantalla de inicio"</i>.</div></div>
+              <div class="tip-row"><span>🌐</span><div><b>Solo con Código (no ocupa mismo Wi-Fi):</b> Quien crea la sala recibe un <b>código de 4 letras</b> (o link de invitación). Los demás entran desde cualquier celular o PC, ponen el código ¡y listo!</div></div>
+              <div class="tip-row"><span>🤖</span><div><b>Auto-relleno con IA:</b> ¿Son 2, 3, 5 o 6 jugadores? ¡No hay problema! Todos los espacios vacíos de Azul o Rojo se llenan automáticamente con Bots IA.</div></div>
+              <div class="tip-row"><span>🛒</span><div><b>Tienda Táctica y Economía:</b> Usa <b>🛒 TIENDA (B)</b> para mejorar tu Comandante, llamar Médicos/Bombarderos o enviar <b>150 ⚙</b> a un compañero. Entre más larga la partida, más estratégica es la economía.</div></div>
+              <div class="tip-row"><span>📱</span><div><b>App Pantalla Completa en iPhone:</b> Abre el link en <b>Safari</b> (no dentro de WhatsApp), toca <b>Compartir (⬆️) → Agregar a inicio</b> y abre el ícono nuevo desde tu pantalla principal.</div></div>
             </div>
           </div>
         </div>
@@ -472,11 +473,11 @@
     </section>
   </div>
 
-  <script src="src/config.js?v=9"></script>
-  <script src="src/audio.js?v=9"></script>
-  <script src="src/network.js?v=9"></script>
-  <script src="src/engine.js?v=9"></script>
-  <script src="src/renderer.js?v=9"></script>
-  <script src="src/main.js?v=9"></script>
+  <script src="src/config.js?v=12"></script>
+  <script src="src/audio.js?v=12"></script>
+  <script src="src/network.js?v=12"></script>
+  <script src="src/engine.js?v=12"></script>
+  <script src="src/renderer.js?v=12"></script>
+  <script src="src/main.js?v=12"></script>
 </body>
 </html>

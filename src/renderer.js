@@ -47,33 +47,43 @@ window.InkIron = window.InkIron || {};
       off.height = H;
       const g = off.getContext("2d", { alpha: false });
 
-      // Tileable paper newsprint pattern
+      // Tileable warm vintage newsprint with subtle pen-and-ink crosshatching
       const tile = document.createElement("canvas");
       tile.width = 160;
       tile.height = 160;
       const tg = tile.getContext("2d");
       tg.fillStyle = engine.mapDef.paperTint;
       tg.fillRect(0, 0, 160, 160);
-      tg.strokeStyle = "rgba(23, 21, 18, 0.065)";
+      // Crosshatch pen strokes
+      tg.strokeStyle = "rgba(23, 21, 18, 0.055)";
       tg.lineWidth = 1;
-      for (let i = 0; i < 32; i++) {
+      for (let i = 0; i < 36; i++) {
         const x = (i * 47) % 160;
         const y = (i * 83) % 160;
         tg.beginPath();
         tg.moveTo(x, y);
-        tg.lineTo(x + 9, y + 4);
+        tg.lineTo(x + 10, y + 5);
         tg.stroke();
+        if (i % 3 === 0) {
+          tg.beginPath();
+          tg.moveTo(x + 10, y);
+          tg.lineTo(x, y + 5);
+          tg.stroke();
+        }
       }
-      tg.fillStyle = "rgba(23, 21, 18, 0.065)";
-      for (let i = 0; i < 56; i++) {
+      // Subtle ink stipple & old stone tiles
+      tg.fillStyle = "rgba(23, 21, 18, 0.07)";
+      for (let i = 0; i < 64; i++) {
         tg.fillRect((i * 29) % 160, (i * 53) % 160, 2, 2);
       }
-      tg.strokeStyle = "rgba(23, 21, 18, 0.05)";
+      tg.strokeStyle = "rgba(23, 21, 18, 0.065)";
+      tg.lineWidth = 1.1;
       tg.strokeRect(4, 4, 72, 34);
       tg.strokeRect(82, 4, 72, 34);
       tg.strokeRect(40, 44, 76, 34);
       tg.strokeRect(10, 86, 68, 34);
       tg.strokeRect(86, 86, 68, 34);
+      tg.strokeRect(24, 126, 74, 28);
 
       const pat = g.createPattern(tile, "repeat");
       g.fillStyle = pat;
@@ -82,38 +92,66 @@ window.InkIron = window.InkIron || {};
       // DISTINCT BIOME LANDMARKS (Pre-baked once -> 0 FPS overhead!)
       this._bakeBiomeTerrain(g, engine, W, H);
 
-      // Bake roads once
+      // Hand-inked cobblestone roads with stone curb edges!
       g.save();
-      g.strokeStyle = engine.mapDef.roadTint;
       g.lineCap = "round";
       g.lineJoin = "round";
+      // Curb dark ink outline
+      g.strokeStyle = "rgba(23, 21, 18, 0.55)";
+      g.lineWidth = W > 3000 ? 132 : 112;
+      this._traceRoadPaths(g, W, H);
+      g.stroke();
+
+      // Sidewalk rim
+      g.strokeStyle = engine.mapDef.accentTint || "#c1ad81";
       g.lineWidth = W > 3000 ? 124 : 104;
       this._traceRoadPaths(g, W, H);
       g.stroke();
 
-      g.strokeStyle = "rgba(23, 21, 18, 0.24)";
-      g.lineWidth = W > 3000 ? 130 : 110;
-      g.setLineDash([18, 12]);
+      // Main cobblestone roadbed
+      g.strokeStyle = engine.mapDef.roadTint;
+      g.lineWidth = W > 3000 ? 106 : 88;
       this._traceRoadPaths(g, W, H);
       g.stroke();
-      g.setLineDash([]);
 
-      g.strokeStyle = "rgba(23, 21, 18, 0.14)";
-      g.lineWidth = 3;
-      g.setLineDash([14, 16]);
+      // Inked cobblestone pattern clipped neatly along the roads!
+      const cobTile = document.createElement("canvas");
+      cobTile.width = 48;
+      cobTile.height = 48;
+      const cg = cobTile.getContext("2d");
+      cg.strokeStyle = "rgba(23, 21, 18, 0.22)";
+      cg.lineWidth = 1.4;
+      cg.strokeRect(2, 2, 20, 12);
+      cg.strokeRect(25, 2, 20, 12);
+      cg.strokeRect(12, 17, 22, 12);
+      cg.strokeRect(36, 17, 10, 12);
+      cg.strokeRect(2, 17, 8, 12);
+      cg.strokeRect(4, 32, 19, 13);
+      cg.strokeRect(26, 32, 19, 13);
+      g.strokeStyle = g.createPattern(cobTile, "repeat");
+      g.lineWidth = W > 3000 ? 104 : 86;
+      this._traceRoadPaths(g, W, H);
+      g.stroke();
+
+      // Faint vintage lane dashes
+      g.strokeStyle = "rgba(23, 21, 18, 0.16)";
+      g.lineWidth = 2.6;
+      g.setLineDash([16, 18]);
       this._traceRoadPaths(g, W, H);
       g.stroke();
       g.restore();
 
-      // Biome overlay features drawn OVER roads (bridges, rail ties, craters, plazas)
+      // Biome overlay features drawn OVER roads (bridges, rail ties, craters, sandbags, plazas)
       this._bakeBiomeOverlays(g, engine, W, H);
 
-      // Comic panel border
+      // Comic panel double border
       g.strokeStyle = INK;
       g.lineWidth = 10;
       g.strokeRect(8, 8, W - 16, H - 16);
+      g.lineWidth = 2.5;
+      g.strokeRect(19, 19, W - 38, H - 38);
 
-      // Bake static scenery buildings / pines / harbor cranes
+      // Bake static 3/4-view ruins / pines / harbor cranes & props
       this._drawDecor(g, engine);
 
       this.mapCache = off;
@@ -222,30 +260,79 @@ window.InkIron = window.InkIron || {};
       g.restore();
     }
 
+    _drawSandbagCluster(g, x, y, angle = 0, count = 4) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle);
+      g.strokeStyle = INK;
+      g.lineWidth = 2;
+      for (let row = 0; row < 2; row++) {
+        const n = row === 0 ? count : count - 1;
+        for (let i = 0; i < n; i++) {
+          const bx = (i - (n - 1) / 2) * 14;
+          const by = row * -6;
+          g.fillStyle = row === 0 ? "#bfa97a" : "#d2be92";
+          g.beginPath();
+          g.ellipse(bx, by, 8, 4.8, 0, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+      }
+      g.restore();
+    }
+
     _bakeBiomeOverlays(g, engine, W, H) {
       const kind = engine.mapDef.decorType;
       g.save();
-      // Shell craters across battlefields for authentic WWII grime
-      const craters = [[W * 0.34, H * 0.42], [W * 0.66, H * 0.58], [W * 0.43, H * 0.72], [W * 0.57, H * 0.28]];
+      // Shell craters with radial ink cracks + muddy puddles across the battlefield
+      const craters = [[W * 0.34, H * 0.42], [W * 0.66, H * 0.58], [W * 0.43, H * 0.72], [W * 0.57, H * 0.28], [W * 0.28, H * 0.68], [W * 0.72, H * 0.32]];
       for (const [cx, cy] of craters) {
-        g.fillStyle = "rgba(23,21,18,0.16)";
-        g.beginPath(); g.ellipse(cx, cy, 34, 24, 0.2, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = "rgba(23,21,18,0.35)"; g.lineWidth = 2; g.stroke();
+        g.fillStyle = "rgba(23,21,18,0.18)";
+        g.beginPath(); g.ellipse(cx, cy, 34, 23, 0.2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "rgba(23,21,18,0.12)";
+        g.beginPath(); g.ellipse(cx + 3, cy + 2, 18, 12, 0.2, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = "rgba(23,21,18,0.38)"; g.lineWidth = 2;
+        g.beginPath(); g.ellipse(cx, cy, 34, 23, 0.2, 0, Math.PI * 2); g.stroke();
+        for (let a = 0; a < 6; a++) {
+          const ang = a * 1.05 + 0.3;
+          g.beginPath();
+          g.moveTo(cx + Math.cos(ang) * 28, cy + Math.sin(ang) * 19);
+          g.lineTo(cx + Math.cos(ang) * 44, cy + Math.sin(ang) * 31);
+          g.stroke();
+        }
+      }
+
+      // Authentic WWII sandbag barricades & wooden barrels baked around every sector!
+      for (const sec of engine.sectors) {
+        const r = sec.radius + 10;
+        this._drawSandbagCluster(g, sec.x - r * 0.78, sec.y - r * 0.52, -0.55, 4);
+        this._drawSandbagCluster(g, sec.x + r * 0.78, sec.y + r * 0.52, 2.55, 4);
+        // Little wooden supply barrel + broken planks near sector edge
+        const bx = sec.x + r * 0.68, by = sec.y - r * 0.65;
+        g.fillStyle = "#8c6b43"; g.strokeStyle = INK; g.lineWidth = 2;
+        g.beginPath(); g.arc(bx, by, 8, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = "#627382";
+        g.beginPath(); g.arc(bx + 15, by + 6, 7.5, 0, Math.PI * 2); g.fill(); g.stroke();
       }
 
       if (kind === "grandriver") {
-        // 3 Arched Stone Bridges with heavy side parapets over the river
+        // 3 Arched Stone Bridges with heavy stone parapets & brick joints over the river
         const bridgeYs = [360, 1020, 1680];
         for (const by of bridgeYs) {
           g.fillStyle = "#b8ab8c";
           g.strokeStyle = INK;
           g.lineWidth = 3.5;
-          g.fillRect(W * 0.5 - 165, by - 72, 330, 14); g.strokeRect(W * 0.5 - 165, by - 72, 330, 14);
-          g.fillRect(W * 0.5 - 165, by + 58, 330, 14); g.strokeRect(W * 0.5 - 165, by + 58, 330, 14);
+          g.fillRect(W * 0.5 - 165, by - 72, 330, 15); g.strokeRect(W * 0.5 - 165, by - 72, 330, 15);
+          g.fillRect(W * 0.5 - 165, by + 57, 330, 15); g.strokeRect(W * 0.5 - 165, by + 57, 330, 15);
+          g.lineWidth = 2;
+          for (let px = W * 0.5 - 140; px <= W * 0.5 + 140; px += 35) {
+            g.beginPath(); g.moveTo(px, by - 72); g.lineTo(px, by - 57); g.stroke();
+            g.beginPath(); g.moveTo(px, by + 57); g.lineTo(px, by + 72); g.stroke();
+          }
         }
       } else if (kind === "town") {
         // Vintage Clocktower compass mosaic in the central town square!
-        g.strokeStyle = "rgba(23,21,18,0.28)";
+        g.strokeStyle = "rgba(23,21,18,0.34)";
         g.lineWidth = 3;
         g.beginPath(); g.arc(W * 0.5, H * 0.5, 165, 0, Math.PI * 2); g.stroke();
         g.beginPath(); g.arc(W * 0.5, H * 0.5, 118, 0, Math.PI * 2); g.stroke();
@@ -259,7 +346,7 @@ window.InkIron = window.InkIron || {};
       } else if (kind === "harbor") {
         // Steel harbor railroad tracks running across docks!
         for (const ry of [430, H - 430]) {
-          g.strokeStyle = "rgba(23,21,18,0.45)";
+          g.strokeStyle = "rgba(23,21,18,0.52)";
           g.lineWidth = 3;
           g.beginPath(); g.moveTo(160, ry - 9); g.lineTo(W - 160, ry - 9); g.stroke();
           g.beginPath(); g.moveTo(160, ry + 9); g.lineTo(W - 160, ry + 9); g.stroke();
@@ -269,7 +356,7 @@ window.InkIron = window.InkIron || {};
           }
         }
         // Subtle noir searchlight beams baked on wet dock floor
-        g.fillStyle = "rgba(255, 240, 185, 0.10)";
+        g.fillStyle = "rgba(255, 240, 185, 0.11)";
         g.beginPath(); g.moveTo(870, 660); g.lineTo(1060, 420); g.lineTo(1140, 520); g.closePath(); g.fill();
         g.beginPath(); g.moveTo(1530, 660); g.lineTo(1340, 900); g.lineTo(1260, 800); g.closePath(); g.fill();
       }
@@ -395,44 +482,71 @@ window.InkIron = window.InkIron || {};
         ctx.strokeStyle = INK;
 
         if (d.kind === "town" || d.kind === "grandriver") {
-          ctx.fillStyle = "rgba(23,21,18,0.16)";
-          ctx.fillRect(-34, -18, 76, 52);
-          ctx.fillStyle = "#c9ba98";
-          ctx.fillRect(-40, -26, 76, 52);
-          ctx.strokeRect(-40, -26, 76, 52);
-          ctx.fillStyle = "#9c8d6f";
-          ctx.fillRect(-34, -20, 64, 18);
-          ctx.strokeRect(-34, -20, 64, 18);
-          ctx.fillStyle = INK;
-          ctx.fillRect(-26, 5, 11, 13);
-          ctx.fillRect(-4, 5, 11, 13);
-          ctx.fillRect(18, 5, 10, 13);
+          // 3/4-view bombed-out European comic town house with jagged ruined roof & rubble!
+          ctx.fillStyle = "rgba(23,21,18,0.22)";
+          ctx.fillRect(-42, -16, 98, 66);
+          // Main plaster facade
+          ctx.fillStyle = d.variant === 1 ? "#d5c6a3" : "#c9b893";
+          ctx.fillRect(-48, -32, 96, 66);
+          ctx.strokeRect(-48, -32, 96, 66);
+          // Sloped roof with jagged blast hole on variant 0/2
+          ctx.fillStyle = "#8d7c5e";
+          ctx.beginPath();
+          ctx.moveTo(-52, -32);
+          ctx.lineTo(52, -32);
+          ctx.lineTo(44, -52);
+          if (d.variant !== 1) {
+            ctx.lineTo(16, -52); ctx.lineTo(6, -38); ctx.lineTo(-4, -46); ctx.lineTo(-14, -36); ctx.lineTo(-24, -52);
+          }
+          ctx.lineTo(-44, -52);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          // Windows (2 rows) with cross mullions
+          ctx.fillStyle = "#2b251e";
+          for (const wy of [-22, 2]) {
+            for (const wx of [-36, -8, 20]) {
+              ctx.fillRect(wx, wy, 14, 16);
+              ctx.strokeRect(wx, wy, 14, 16);
+            }
+          }
+          // Brick rubble & sandbags at base
+          ctx.fillStyle = "#a89571";
+          for (const [rx, ry, rw, rh] of [[-46, 36, 12, 8], [-28, 39, 10, 6], [28, 36, 14, 8], [48, 22, 10, 8]]) {
+            ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
+          }
         } else if (d.kind === "snow") {
-          // Cluster of 2 snowy ink evergreens!
-          for (const [ox, oy, sc] of [[0, 0, 1], [-22, 12, 0.78]]) {
+          // Cluster of 3 inked snow-capped evergreens + wooden timber barricade
+          for (const [ox, oy, sc] of [[-26, 8, 0.82], [24, 10, 0.86], [0, -2, 1.08]]) {
             ctx.save();
             ctx.translate(ox, oy);
             ctx.scale(sc, sc);
-            ctx.fillStyle = "rgba(23,21,18,0.15)";
-            ctx.beginPath(); ctx.ellipse(5, 10, 30, 14, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = "#3f4f44";
-            ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(26, 10); ctx.lineTo(-26, 10); ctx.closePath();
+            ctx.fillStyle = "rgba(23,21,18,0.18)";
+            ctx.beginPath(); ctx.ellipse(5, 13, 30, 13, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#394a3f";
+            ctx.beginPath(); ctx.moveTo(0, -38); ctx.lineTo(27, 12); ctx.lineTo(-27, 12); ctx.closePath();
             ctx.fill(); ctx.stroke();
             ctx.fillStyle = "#f7fafc";
-            ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(13, -12); ctx.lineTo(0, -16); ctx.lineTo(-13, -12); ctx.closePath();
+            ctx.beginPath(); ctx.moveTo(0, -38); ctx.lineTo(15, -13); ctx.lineTo(4, -18); ctx.lineTo(-4, -12); ctx.lineTo(-15, -14); ctx.closePath();
             ctx.fill(); ctx.stroke();
             ctx.restore();
           }
         } else {
-          // Harbor gantry crane & shipping container
-          ctx.fillStyle = "rgba(23,21,18,0.18)";
-          ctx.fillRect(-32, -16, 70, 40);
-          ctx.fillStyle = "#8a949c";
-          ctx.fillRect(-38, -22, 70, 40);
-          ctx.strokeRect(-38, -22, 70, 40);
-          for (let rx = -26; rx <= 22; rx += 12) {
-            ctx.beginPath(); ctx.moveTo(rx, -22); ctx.lineTo(rx, 18); ctx.stroke();
+          // Harbor corrugated iron warehouse & riveted cargo crate
+          ctx.fillStyle = "rgba(23,21,18,0.22)";
+          ctx.fillRect(-38, -16, 84, 50);
+          ctx.fillStyle = "#859099";
+          ctx.fillRect(-44, -26, 84, 48);
+          ctx.strokeRect(-44, -26, 84, 48);
+          ctx.fillStyle = "#69737c";
+          ctx.fillRect(-44, -26, 84, 14);
+          ctx.strokeRect(-44, -26, 84, 14);
+          ctx.lineWidth = 1.6;
+          for (let rx = -32; rx <= 28; rx += 12) {
+            ctx.beginPath(); ctx.moveTo(rx, -12); ctx.lineTo(rx, 22); ctx.stroke();
           }
+          ctx.fillStyle = "#b58d52";
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(44, 0, 18, 18); ctx.strokeRect(44, 0, 18, 18);
         }
         ctx.restore();
       }
@@ -515,7 +629,7 @@ window.InkIron = window.InkIron || {};
 
     _drawPadsAndStructures(ctx, engine, nearestPad, view) {
       for (const pad of engine.pads) {
-        if (!this._inView(pad.x, pad.y, 70, view)) continue;
+        if (!this._inView(pad.x, pad.y, 75, view)) continue;
         const isHighlight = nearestPad && nearestPad.id === pad.id;
         const ownerColor = pad.sector.owner === "neutral" ? "#777" : engine.getTeamColor(pad.sector.owner);
 
@@ -525,21 +639,56 @@ window.InkIron = window.InkIron || {};
         const pulse = isHighlight ? 1 + Math.sin(engine.time * 10) * 0.08 : 1;
         if (isHighlight) ctx.scale(pulse, pulse);
 
+        // Ground shadow
+        ctx.fillStyle = "rgba(23,21,18,0.22)";
+        ctx.beginPath();
+        ctx.ellipse(2, 5, pad.radius + 2, pad.radius * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Concept-Art riveted heavy iron circular baseplate
         ctx.beginPath();
         ctx.arc(0, 0, pad.radius, 0, Math.PI * 2);
-        ctx.fillStyle = pad.isGen ? "#e7d29c" : "#d9ccb0";
+        ctx.fillStyle = pad.isGen ? "#b8a98a" : "#98a0a8";
         ctx.fill();
-        ctx.lineWidth = isHighlight ? 4.5 : 3;
+        ctx.lineWidth = isHighlight ? 4.2 : 3;
         ctx.strokeStyle = isHighlight ? "#ffd24c" : INK;
         ctx.stroke();
 
+        // Outer metal rivets (6 bolts)
+        ctx.fillStyle = "#5b6268";
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * (pad.radius - 4.5), Math.sin(a) * (pad.radius - 4.5), 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Inner glowing energy ring (LEGO / Concept-Art holo-pad style!)
         ctx.beginPath();
-        ctx.arc(0, 0, pad.radius - 7, 0, Math.PI * 2);
-        ctx.strokeStyle = ownerColor;
-        ctx.lineWidth = 2.5;
+        ctx.arc(0, 0, pad.radius - 9, 0, Math.PI * 2);
+        ctx.fillStyle = pad.structure
+          ? "#cfc1a0"
+          : pad.isGen
+            ? "rgba(255, 210, 76, 0.35)"
+            : (pad.sector.owner === "neutral" ? "#d6cab0" : ownerColor + "30");
+        ctx.fill();
+        ctx.strokeStyle = isHighlight ? "#ffd24c" : (pad.isGen ? "#e8a71a" : ownerColor);
+        ctx.lineWidth = 2.6;
         ctx.stroke();
 
         if (!pad.structure) {
+          // Comic radial energy rays when player can build on this pad!
+          if (isHighlight) {
+            ctx.strokeStyle = "#ffd24c";
+            ctx.lineWidth = 2.4;
+            for (let i = 0; i < 8; i++) {
+              const a = (Math.PI * 2 * i) / 8 + engine.time * 1.4;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * (pad.radius + 3), Math.sin(a) * (pad.radius + 3));
+              ctx.lineTo(Math.cos(a) * (pad.radius + 11), Math.sin(a) * (pad.radius + 11));
+              ctx.stroke();
+            }
+          }
           ctx.font = "bold 18px sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
@@ -557,7 +706,7 @@ window.InkIron = window.InkIron || {};
 
     _drawStructure(ctx, st, engine) {
       const teamCol = engine.getTeamColor(st.team);
-      const bounce = st.built && st.powered ? 1 + Math.sin(st.animPhase) * 0.035 : 1;
+      const bounce = st.built && st.powered ? 1 + Math.sin(st.animPhase) * 0.032 : 1;
 
       ctx.save();
       ctx.scale(bounce, 2 - bounce);
@@ -565,99 +714,166 @@ window.InkIron = window.InkIron || {};
 
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.6;
-      const fillMain = st.hitFlash > 0.2 ? "#fff8d6" : "#d6c8a8";
+      const fillMain = st.hitFlash > 0.2 ? "#fff8d6" : "#c7baa0";
 
       if (st.type === "generator") {
-        ctx.fillStyle = fillMain;
-        ctx.fillRect(-20, -16, 40, 32);
-        ctx.strokeRect(-20, -16, 40, 32);
+        // Concept-Art Riveted Iron Tesla Dynamo with Dual Glowing Coils & Exhaust Pipe!
         const glow = st.powered && st.built;
-        ctx.fillStyle = glow ? "#ffd24c" : "#8b816e";
-        ctx.beginPath();
-        ctx.arc(-9, -6, 6, 0, Math.PI * 2);
-        ctx.arc(9, -6, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillStyle = "rgba(23,21,18,0.22)";
+        ctx.fillRect(-20, -10, 46, 30);
+        // Side exhaust chimney
+        ctx.fillStyle = "#5a554c";
+        ctx.fillRect(-24, -22, 8, 22); ctx.strokeRect(-24, -22, 8, 22);
         if (glow) {
-          ctx.strokeStyle = "#fff5b8";
-          ctx.lineWidth = 2.5;
+          const puff = (engine.time * 1.8) % 1;
+          ctx.fillStyle = `rgba(245,238,220,${(1 - puff) * 0.7})`;
+          ctx.beginPath(); ctx.arc(-20 - puff * 6, -26 - puff * 18, 4 + puff * 6, 0, Math.PI * 2); ctx.fill();
+        }
+        // Main heavy iron dynamo hull
+        ctx.fillStyle = st.hitFlash > 0.2 ? "#fff8d6" : "#8b877c";
+        ctx.fillRect(-18, -14, 40, 30); ctx.strokeRect(-18, -14, 40, 30);
+        // Meter panel + team stripe
+        ctx.fillStyle = "#f2e8cf";
+        ctx.fillRect(-6, -9, 16, 8); ctx.strokeRect(-6, -9, 16, 8);
+        ctx.fillStyle = teamCol;
+        ctx.fillRect(-16, 7, 36, 6); ctx.strokeRect(-16, 7, 36, 6);
+        // Dual Golden Tesla Coils on top!
+        for (const cx of [-8, 12]) {
+          ctx.fillStyle = glow ? "#ffd24c" : "#7c7465";
+          ctx.fillRect(cx - 4, -26, 8, 13); ctx.strokeRect(cx - 4, -26, 8, 13);
+          ctx.beginPath(); ctx.arc(cx, -27, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        if (glow) {
+          ctx.strokeStyle = "#fff6b0";
+          ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.moveTo(-9, -6);
-          ctx.lineTo(0, -12 + Math.sin(engine.time * 28) * 5);
-          ctx.lineTo(9, -6);
+          ctx.moveTo(-8, -27);
+          ctx.lineTo(2, -33 + Math.sin(engine.time * 32) * 5);
+          ctx.lineTo(12, -27);
           ctx.stroke();
         }
-        ctx.fillStyle = teamCol;
-        ctx.fillRect(-18, 6, 36, 7);
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-18, 6, 36, 7);
       } else if (st.type === "barracks") {
-        ctx.fillStyle = "#e6d8b5";
+        // Concept-Art 3/4 Peaked Army Canvas Tent + Front Sandbag Wall!
+        ctx.fillStyle = "rgba(23,21,18,0.22)";
+        ctx.beginPath(); ctx.ellipse(2, 14, 28, 10, 0, 0, Math.PI * 2); ctx.fill();
+        // Tent body
+        ctx.fillStyle = st.hitFlash > 0.2 ? "#fff8d6" : "#d9cca8";
         ctx.beginPath();
-        ctx.moveTo(-24, 14); ctx.lineTo(-18, -16); ctx.lineTo(0, -24); ctx.lineTo(18, -16); ctx.lineTo(24, 14);
+        ctx.moveTo(-25, 13); ctx.lineTo(-20, -13); ctx.lineTo(0, -25); ctx.lineTo(20, -13); ctx.lineTo(25, 13);
         ctx.closePath();
         ctx.fill(); ctx.stroke();
+        // Canvas side fold shading
+        ctx.fillStyle = "#bfb18c";
+        ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(20, -13); ctx.lineTo(25, 13); ctx.lineTo(5, 13); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Dark tent doorway
         ctx.fillStyle = INK;
-        ctx.beginPath();
-        ctx.moveTo(-7, 14); ctx.lineTo(0, -4); ctx.lineTo(7, 14);
-        ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-8, 13); ctx.lineTo(-2, -5); ctx.lineTo(7, 13); ctx.closePath(); ctx.fill();
+        // Team stripe + roof pennant
         ctx.fillStyle = teamCol;
-        ctx.fillRect(-16, -15, 32, 6);
-        ctx.strokeRect(-16, -15, 32, 6);
+        ctx.fillRect(-16, -15, 32, 5); ctx.strokeRect(-16, -15, 32, 5);
+        // Front sandbag row!
+        ctx.fillStyle = "#b8a074";
+        for (const sx of [-16, -5, 6, 16]) {
+          ctx.beginPath(); ctx.ellipse(sx, 16, 6.5, 3.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
       } else if (st.type === "turret") {
-        ctx.fillStyle = fillMain;
-        ctx.beginPath();
-        ctx.arc(0, 0, 19, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
+        // Concept-Art Riveted Rounded Steel Dome Pillbox Turret + Sandbags!
+        ctx.fillStyle = "#b8a074";
+        for (const sx of [-15, 0, 15]) {
+          ctx.beginPath(); ctx.ellipse(sx, 19, 8, 4.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.fillStyle = st.hitFlash > 0.2 ? "#fff8d6" : "#9c978b";
+        ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Inner dome bevel
+        ctx.fillStyle = "#bbb4a4";
+        ctx.beginPath(); ctx.arc(-2, -3, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.save();
         ctx.rotate(st.turretAngle);
-        const kick = st.recoil * 5;
-        ctx.fillStyle = "#524c41";
+        const kick = (st.recoil || 0) * 5;
+        ctx.fillStyle = "#48443d";
         if (st.level >= 2) {
-          ctx.fillRect(6 - kick, -7, 22, 5); ctx.strokeRect(6 - kick, -7, 22, 5);
-          ctx.fillRect(6 - kick, 2, 22, 5); ctx.strokeRect(6 - kick, 2, 22, 5);
+          ctx.fillRect(6 - kick, -8, 24, 5.5); ctx.strokeRect(6 - kick, -8, 24, 5.5);
+          ctx.fillRect(6 - kick, 2.5, 24, 5.5); ctx.strokeRect(6 - kick, 2.5, 24, 5.5);
         } else {
-          ctx.fillRect(6 - kick, -3.5, 20, 7); ctx.strokeRect(6 - kick, -3.5, 20, 7);
+          ctx.fillRect(6 - kick, -4.5, 22, 9); ctx.strokeRect(6 - kick, -4.5, 22, 9);
         }
         ctx.fillStyle = teamCol;
-        ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else if (st.type === "factory") {
-        ctx.fillStyle = "#bfb293";
-        ctx.fillRect(-24, -20, 48, 40); ctx.strokeRect(-24, -20, 48, 40);
-        ctx.fillStyle = "#3a352c";
-        ctx.fillRect(-16, -10, 32, 20); ctx.strokeRect(-16, -10, 32, 20);
+        // Corrugated Iron Tank Hangar with Ribbed Roof & Garage Bay
+        ctx.fillStyle = "rgba(23,21,18,0.22)";
+        ctx.fillRect(-22, -16, 52, 42);
+        ctx.fillStyle = st.hitFlash > 0.2 ? "#fff8d6" : "#9d988c";
+        ctx.fillRect(-25, -21, 50, 40); ctx.strokeRect(-25, -21, 50, 40);
+        // Corrugated roof ribs
+        ctx.lineWidth = 1.6;
+        for (let rx = -17; rx <= 17; rx += 8.5) {
+          ctx.beginPath(); ctx.moveTo(rx, -21); ctx.lineTo(rx, -5); ctx.stroke();
+        }
+        ctx.lineWidth = 2.4;
+        // Dark tank bay entrance
+        ctx.fillStyle = "#2b2722";
+        ctx.fillRect(-16, -4, 32, 21); ctx.strokeRect(-16, -4, 32, 21);
+        // Team gear badge
         ctx.fillStyle = teamCol;
-        ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -13, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (st.type === "bunker") {
-        if (st.level >= 2 && st.powered && st.built) {
+        // Concept-Art Concrete Sloped WWII Pillbox Fortress + Sweeping Spotlight Cone!
+        if (st.powered && st.built) {
           ctx.save();
           ctx.rotate(st.turretAngle);
-          ctx.fillStyle = teamCol + "28";
-          ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 210, -0.22, 0.22); ctx.closePath(); ctx.fill();
+          const beamLen = st.level >= 2 ? 225 : 155;
+          const beamHalf = st.level >= 2 ? 0.28 : 0.18;
+          ctx.fillStyle = st.team === "enemy" ? "rgba(220, 38, 38, 0.22)" : "rgba(37, 99, 235, 0.20)";
+          ctx.beginPath(); ctx.moveTo(10, 0); ctx.arc(0, 0, beamLen, -beamHalf, beamHalf); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = st.team === "enemy" ? "rgba(220, 38, 38, 0.55)" : "rgba(37, 99, 235, 0.55)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
           ctx.restore();
         }
+        // Sloped concrete base
         ctx.fillStyle = fillMain;
         ctx.beginPath();
         for (let i = 0; i < 8; i++) {
           const a = (Math.PI / 4) * i + Math.PI / 8;
-          if (i === 0) ctx.moveTo(Math.cos(a) * 23, Math.sin(a) * 23);
-          else ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 23);
+          if (i === 0) ctx.moveTo(Math.cos(a) * 25, Math.sin(a) * 25);
+          else ctx.lineTo(Math.cos(a) * 25, Math.sin(a) * 25);
         }
         ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Top concrete cap bevel
+        ctx.fillStyle = "#ddd2b8";
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (Math.PI / 4) * i + Math.PI / 8;
+          if (i === 0) ctx.moveTo(Math.cos(a) * 16, Math.sin(a) * 16 - 3);
+          else ctx.lineTo(Math.cos(a) * 16, Math.sin(a) * 16 - 3);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Dark embrasure slit + team emblem
+        ctx.fillStyle = INK;
+        ctx.fillRect(-13, 3, 26, 6);
         ctx.fillStyle = teamCol;
-        ctx.fillRect(-12, -5, 24, 10); ctx.strokeRect(-12, -5, 24, 10);
+        ctx.beginPath(); ctx.arc(0, -3, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (st.type === "artillery") {
-        ctx.fillStyle = "#8a7f6b";
-        ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Sandbagged Heavy Howitzer Pit
+        ctx.fillStyle = "#b8a074";
+        for (let i = 0; i < 7; i++) {
+          const a = (Math.PI * 2 * i) / 7;
+          ctx.beginPath(); ctx.ellipse(Math.cos(a) * 22, Math.sin(a) * 22, 7.5, 4.5, a + Math.PI / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.fillStyle = "#7d7566";
+        ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.save();
         ctx.rotate(st.turretAngle);
-        const kick = st.recoil * 7;
+        const kick = (st.recoil || 0) * 7;
         ctx.fillStyle = "#3c372f";
-        ctx.fillRect(-4 - kick, -6, 34, 12); ctx.strokeRect(-4 - kick, -6, 34, 12);
+        ctx.fillRect(-4 - kick, -6, 36, 12); ctx.strokeRect(-4 - kick, -6, 36, 12);
+        // Muzzle brake
+        ctx.fillStyle = "#26231e";
+        ctx.fillRect(28 - kick, -8, 6, 16); ctx.strokeRect(28 - kick, -8, 6, 16);
         ctx.fillStyle = teamCol;
-        ctx.fillRect(-10, -12, 16, 24); ctx.strokeRect(-10, -12, 16, 24);
+        ctx.fillRect(-10, -11, 16, 22); ctx.strokeRect(-10, -11, 16, 22);
         ctx.restore();
       }
 
@@ -790,18 +1006,26 @@ window.InkIron = window.InkIron || {};
 
     _drawCoins(ctx, engine, view) {
       for (const c of engine.coins) {
-        if (!this._inView(c.x, c.y, 16, view)) continue;
+        if (!this._inView(c.x, c.y, 18, view)) continue;
         ctx.save();
         ctx.translate(c.x, c.y);
-        const w = 0.45 + Math.abs(Math.cos(c.spin)) * 0.55;
-        ctx.scale(w, 1);
-        ctx.beginPath();
-        ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+        // Warm golden halo like the floating concept-art brass gears!
+        ctx.fillStyle = "rgba(255, 210, 76, 0.30)";
+        ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(c.spin * 0.45);
         ctx.fillStyle = "#ffd24c";
-        ctx.fill();
-        ctx.lineWidth = 2;
         ctx.strokeStyle = INK;
-        ctx.stroke();
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < 12; i++) {
+          const a = (Math.PI * 2 * i) / 12;
+          const r = i % 2 === 0 ? 9.5 : 6.8;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#f2e8cf";
+        ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
       }
     }
@@ -900,67 +1124,128 @@ window.InkIron = window.InkIron || {};
       ctx.scale(scale, scale);
       ctx.translate(0, -bob);
 
+      // Rubber-hose legs & chunky 1930s black boots!
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-4, 5); ctx.lineTo(-5 + step * 0.7, 10);
+      ctx.moveTo(4, 5); ctx.lineTo(5 - step * 0.7, 10);
+      ctx.stroke();
       ctx.fillStyle = INK;
       ctx.beginPath();
-      ctx.ellipse(-5 + step * 0.5, 9, 4.5, 2.8, 0, 0, Math.PI * 2);
-      ctx.ellipse(5 - step * 0.5, 9, 4.5, 2.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(-5 + step * 0.7, 10.5, 4.8, 3, 0, 0, Math.PI * 2);
+      ctx.ellipse(5 - step * 0.7, 10.5, 4.8, 3, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = u.hitFlash > 0.2 ? "#fff" : (isCmd ? "#d8caa8" : teamCol);
+      // Uniform torso + belt
+      ctx.fillStyle = u.hitFlash > 0.2 ? "#fff" : (isCmd ? "#cfc19b" : teamCol);
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.ellipse(0, 1, 9, 9.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 1, 9.2, 9.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#4b3c2a";
+      ctx.fillRect(-8, 3, 16, 3.2);
 
-      ctx.fillStyle = "#f7efda";
-      ctx.beginPath(); ctx.arc(0, -10, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Cream 1930s cartoon head + Pie-Cut Eyes (Cuphead / Mickey style!)
+      ctx.fillStyle = "#faf2dd";
+      ctx.beginPath(); ctx.arc(0, -10.5, 8.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-      const lookX = Math.cos(u.angle) * 2.4;
+      const lookX = Math.cos(u.angle) * 2.5;
       const lookY = Math.sin(u.angle) * 1.4;
       ctx.fillStyle = INK;
+      for (const ex of [-2.8, 2.8]) {
+        ctx.beginPath();
+        ctx.ellipse(ex + lookX, -11 + lookY, 2.1, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Classic 1930s pie-cut sparkle wedge!
+        ctx.fillStyle = "#faf2dd";
+        ctx.beginPath();
+        ctx.moveTo(ex + lookX, -11 + lookY);
+        ctx.lineTo(ex + lookX + 2.2, -13 + lookY);
+        ctx.lineTo(ex + lookX + 2.2, -10.6 + lookY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = INK;
+      }
+      // Expressive rubber-hose grin
+      ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.ellipse(-2.6 + lookX, -10.5 + lookY, 1.7, 2.8, 0, 0, Math.PI * 2);
-      ctx.ellipse(2.6 + lookX, -10.5 + lookY, 1.7, 2.8, 0, 0, Math.PI * 2);
+      ctx.arc(lookX, -7.2 + lookY, 3.4, 0.05 * Math.PI, 0.95 * Math.PI);
+      ctx.closePath();
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(lookX, -7.2 + lookY, 3, 0.15 * Math.PI, 0.85 * Math.PI);
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
 
+      // Faction WWII Helmet
       ctx.fillStyle = teamCol;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       const hStyle = (u.faction && u.faction.helmetStyle) || "m1";
       if (hStyle === "brodie") {
-        ctx.arc(0, -14, 9, Math.PI, 0); ctx.lineTo(13, -13); ctx.lineTo(-13, -13);
+        ctx.arc(0, -14.5, 9.2, Math.PI, 0); ctx.lineTo(13.5, -13.5); ctx.lineTo(-13.5, -13.5);
       } else if (hStyle === "stahlhelm") {
-        ctx.arc(0, -13, 9.5, Math.PI, 0); ctx.lineTo(11, -10); ctx.lineTo(-11, -10);
+        ctx.arc(0, -13.5, 9.6, Math.PI, 0); ctx.lineTo(11.5, -10.5); ctx.lineTo(-11.5, -10.5);
       } else {
-        ctx.arc(0, -13, 9.5, Math.PI, 0);
+        ctx.arc(0, -13.5, 9.6, Math.PI, 0);
       }
       ctx.closePath(); ctx.fill(); ctx.stroke();
 
       // White armband + crisp Red Cross on Medics!
       if (isMedicUnit) {
         ctx.fillStyle = "#ffffff";
-        ctx.beginPath(); ctx.arc(0, -16, 4.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -16.5, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = "#dc2626";
-        ctx.fillRect(-1.2, -19, 2.4, 6);
-        ctx.fillRect(-3, -17.2, 6, 2.4);
+        ctx.fillRect(-1.2, -19.5, 2.4, 6);
+        ctx.fillRect(-3, -17.7, 6, 2.4);
       }
 
+      // Distinct WWII Weapon + White Mickey-style Glove + Spiky Muzzle Flash!
       ctx.save();
       ctx.rotate(u.angle);
-      const kick = (u.recoil || 0) * 4;
+      const kick = (u.recoil || 0) * 4.5;
       ctx.fillStyle = "#2b2824";
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
+      const fid = u.faction && u.faction.id;
+      let muzzleX = 19;
       if (u.role === "bazooka") {
-        ctx.fillRect(-6 - kick, -3.5, 25, 6.5); ctx.strokeRect(-6 - kick, -3.5, 25, 6.5);
+        ctx.fillRect(-6 - kick, -3.5, 26, 6.5); ctx.strokeRect(-6 - kick, -3.5, 26, 6.5);
+        muzzleX = 21;
+      } else if (isCmd && fid === "iron") {
+        // Chunky heavy grenade launcher
+        ctx.fillRect(0 - kick, -4, 19, 8); ctx.strokeRect(0 - kick, -4, 19, 8);
+        ctx.fillStyle = "#6e6556";
+        ctx.fillRect(5 - kick, -5, 6, 10); ctx.strokeRect(5 - kick, -5, 6, 10);
+        muzzleX = 20;
+      } else if (isCmd && (fid === "star" || fid === "winter")) {
+        // Iconic Thompson / PPSh with round drum magazine!
+        ctx.fillRect(1 - kick, -2.5, 19, 5); ctx.strokeRect(1 - kick, -2.5, 19, 5);
+        ctx.fillStyle = "#4b463d";
+        ctx.beginPath(); ctx.arc(10 - kick, 4.5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        muzzleX = 21;
       } else {
-        ctx.fillRect(2 - kick, -2.5, isCmd ? 17 : 14, 5); ctx.strokeRect(2 - kick, -2.5, isCmd ? 17 : 14, 5);
+        ctx.fillRect(2 - kick, -2.5, isCmd ? 18 : 14, 5); ctx.strokeRect(2 - kick, -2.5, isCmd ? 18 : 14, 5);
+        muzzleX = isCmd ? 20 : 16;
       }
+      // White cartoon glove gripping gun
       ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.arc(7 - kick, 1.5, 3.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(7 - kick, 1.5, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Spiky 3-point comic muzzle flash!
+      if ((u.recoil || 0) > 0.42) {
+        ctx.fillStyle = "#ffae19";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(muzzleX - kick, -4);
+        ctx.lineTo(muzzleX + 13 - kick, -7);
+        ctx.lineTo(muzzleX + 8 - kick, -1);
+        ctx.lineTo(muzzleX + 17 - kick, 0);
+        ctx.lineTo(muzzleX + 8 - kick, 2);
+        ctx.lineTo(muzzleX + 12 - kick, 7);
+        ctx.lineTo(muzzleX - kick, 4);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
       ctx.restore();
 
       ctx.restore();
@@ -1009,13 +1294,31 @@ window.InkIron = window.InkIron || {};
       ctx.scale(bounce, 2 - bounce);
       const r = u.radius;
       ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      // Heavy inked treads with road-wheel lugs
       ctx.fillStyle = "#2b2824";
-      ctx.fillRect(-r, -r * 0.85, r * 2, r * 0.38); ctx.strokeRect(-r, -r * 0.85, r * 2, r * 0.38);
-      ctx.fillRect(-r, r * 0.47, r * 2, r * 0.38); ctx.strokeRect(-r, r * 0.47, r * 2, r * 0.38);
-      ctx.fillStyle = u.hitFlash > 0.2 ? "#fff8d6" : "#b8ad94";
-      ctx.fillRect(-r * 0.88, -r * 0.58, r * 1.76, r * 1.16); ctx.strokeRect(-r * 0.88, -r * 0.58, r * 1.76, r * 1.16);
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(r * 0.62, 0, 5.5, -Math.PI * 0.42, Math.PI * 0.42); ctx.closePath(); ctx.fill(); ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillRect(-r, -r * 0.88, r * 2, r * 0.40); ctx.strokeRect(-r, -r * 0.88, r * 2, r * 0.40);
+      ctx.fillRect(-r, r * 0.48, r * 2, r * 0.40); ctx.strokeRect(-r, r * 0.48, r * 2, r * 0.40);
+      ctx.fillStyle = "#7a7365";
+      for (let tx = -r * 0.7; tx <= r * 0.7; tx += r * 0.45) {
+        ctx.fillRect(tx - 2, -r * 0.82, 4, r * 0.28);
+        ctx.fillRect(tx - 2, r * 0.54, 4, r * 0.28);
+      }
+      // Sloped riveted armor hull
+      ctx.fillStyle = u.hitFlash > 0.2 ? "#fff8d6" : "#aba38e";
+      ctx.fillRect(-r * 0.90, -r * 0.58, r * 1.80, r * 1.16); ctx.strokeRect(-r * 0.90, -r * 0.58, r * 1.80, r * 1.16);
+      // Iconic Concept-Art Cheeky Cartoon Toothy Grin on Front Hull!
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(r * 0.55, 0, 7.5, -Math.PI * 0.44, Math.PI * 0.44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = 1.7;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(r * 0.62, -3.5); ctx.lineTo(r * 0.84, -3.5);
+      ctx.moveTo(r * 0.62, 0);    ctx.lineTo(r * 0.86, 0);
+      ctx.moveTo(r * 0.62, 3.5);  ctx.lineTo(r * 0.84, 3.5);
+      ctx.stroke();
       ctx.restore();
 
       ctx.save();
@@ -1027,8 +1330,11 @@ window.InkIron = window.InkIron || {};
         ctx.fillStyle = teamCol;
         ctx.fillRect(-4 - kick, -9, 16, 4); ctx.fillRect(-4 - kick, -2, 16, 4); ctx.fillRect(-4 - kick, 5, 16, 4);
       } else {
-        ctx.fillStyle = "#4b453b"; ctx.fillRect(4 - kick, -4.5, u.radius + 10, 9); ctx.strokeRect(4 - kick, -4.5, u.radius + 10, 9);
-        ctx.fillStyle = teamCol; ctx.beginPath(); ctx.arc(0, 0, u.radius * 0.52, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#4b453b"; ctx.fillRect(4 - kick, -4.5, u.radius + 11, 9); ctx.strokeRect(4 - kick, -4.5, u.radius + 11, 9);
+        ctx.fillStyle = "#2b2824"; ctx.fillRect(u.radius + 11 - kick, -6, 5, 12); ctx.strokeRect(u.radius + 11 - kick, -6, 5, 12);
+        ctx.fillStyle = teamCol; ctx.beginPath(); ctx.arc(0, 0, u.radius * 0.54, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Commander cupola hatch
+        ctx.fillStyle = "#dfd4b8"; ctx.beginPath(); ctx.arc(-4, -3, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       ctx.restore();
 
@@ -1059,11 +1365,22 @@ window.InkIron = window.InkIron || {};
     }
 
     _drawProjectiles(ctx, engine, view) {
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.8;
       for (const p of engine.projectiles) {
-        if (!this._inView(p.x, p.y, 16, view)) continue;
+        if (!this._inView(p.x, p.y, 24, view)) continue;
+        // Comic tapered tracer streak behind each shot!
+        const spd = Math.hypot(p.vx || 0, p.vy || 0);
+        if (spd > 60) {
+          const tail = Math.min(20, spd * 0.025);
+          ctx.strokeStyle = "rgba(255, 226, 128, 0.72)";
+          ctx.lineWidth = Math.max(2, p.radius * 0.85);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - (p.vx / spd) * tail, p.y - (p.vy / spd) * tail);
+          ctx.stroke();
+        }
         ctx.fillStyle = p.color;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
@@ -1076,8 +1393,8 @@ window.InkIron = window.InkIron || {};
         if (!this._inView(z.x, z.y, z.radius, view)) continue;
         ctx.save();
         ctx.translate(z.x, z.y);
-        ctx.globalAlpha = Math.min(0.62, z.timer * 0.25);
-        ctx.fillStyle = "#d9d4c5"; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+        ctx.globalAlpha = Math.min(0.34, z.timer * 0.16);
+        ctx.fillStyle = "#d6e5d5"; ctx.strokeStyle = "#334136"; ctx.lineWidth = 2;
         for (let i = 0; i < 5; i++) {
           const a = (Math.PI * 2 * i) / 5 + engine.time * 0.35;
           ctx.beginPath(); ctx.arc(Math.cos(a) * (z.radius * 0.42), Math.sin(a) * (z.radius * 0.42), z.radius * 0.56, 0, Math.PI * 2);
@@ -1089,14 +1406,30 @@ window.InkIron = window.InkIron || {};
 
     _drawParticles(ctx, engine, view) {
       for (const p of engine.particles) {
-        if (p.r <= 0.5 || !this._inView(p.x, p.y, 60, view)) continue;
+        if (p.r <= 0.5 || !this._inView(p.x, p.y, 65, view)) continue;
         const alpha = Math.max(0, Math.min(1, p.life / Math.max(0.05, p.maxLife)));
         ctx.globalAlpha = alpha;
         if (p.kind === "puff") {
           ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.fillStyle = p.color; ctx.fill();
-          ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke();
+          ctx.strokeStyle = INK; ctx.lineWidth = 2.1; ctx.stroke();
         } else if (p.kind === "ring") {
+          // Concept-Art Spiky Golden Comic Blast Star inside explosion rings!
+          if (alpha > 0.45 && p.color === "#ff9f1c") {
+            ctx.fillStyle = "#ffd24c";
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            const spikes = 10;
+            for (let i = 0; i < spikes * 2; i++) {
+              const a = (Math.PI * i) / spikes;
+              const rr = i % 2 === 0 ? p.r * 0.92 : p.r * 0.45;
+              const sx = p.x + Math.cos(a) * rr;
+              const sy = p.y + Math.sin(a) * rr;
+              if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+            }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
           ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.strokeStyle = p.color; ctx.lineWidth = 3.5; ctx.stroke();
         }

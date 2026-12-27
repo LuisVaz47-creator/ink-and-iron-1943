@@ -125,10 +125,11 @@ window.InkIron = window.InkIron || {};
         if (changed) this.step = 0;
         this.startMusic();
       } else if (mode === "battle") {
-        // Battle plays ZERO soundtrack music — pure authentic WWII battlefield soundscape!
-        this.stopMusic();
+        // Battle plays each map's signature cartoon-WWII soundtrack + subtle authentic war ambience!
         this._stopAmbience();
+        if (changed) this.step = 0;
         if (this.ctx) this._startAmbience(this.mapId);
+        this.startMusic();
       }
     }
 
@@ -185,10 +186,11 @@ window.InkIron = window.InkIron || {};
       const now = this.ctx.currentTime;
       const silent = this.muted || this.musicMuted;
       if (this.ambienceGain) {
-        this.ambienceGain.gain.setTargetAtTime(silent ? 0.0001 : 0.62, now, 0.2);
+        // Slightly tucked bed so each map's music + authentic war FX blend cleanly!
+        this.ambienceGain.gain.setTargetAtTime(silent ? 0.0001 : 0.36, now, 0.2);
       }
       if (this.rumbleGain) {
-        const heatTarget = silent ? 0.0001 : (0.14 + this.combatHeat * 0.24 + (this.situation === "blitz" ? 0.14 : 0));
+        const heatTarget = silent ? 0.0001 : (0.10 + this.combatHeat * 0.18 + (this.situation === "blitz" ? 0.10 : 0));
         this.rumbleGain.gain.setTargetAtTime(heatTarget, now, 0.3);
       }
     }
@@ -202,7 +204,7 @@ window.InkIron = window.InkIron || {};
       const silent = this.muted || this.musicMuted;
 
       const master = ctx.createGain();
-      master.gain.value = silent ? 0.0001 : 0.62;
+      master.gain.value = silent ? 0.0001 : 0.36;
       master.connect(out);
       this.ambienceGain = master;
       this.ambienceNodes.push(master);
@@ -504,21 +506,271 @@ window.InkIron = window.InkIron || {};
     }
 
     // =========================================================================
-    //  MENU MUSIC SEQUENCER: LOUD & PUNCHY "BOOTCAMP IRONICO" (TRUMPETS + TUBA!)
+    //  MUSIC SEQUENCER: MENU BOOTCAMP MARCH + 4 UNIQUE MAP SOUNDTRACKS!
     // =========================================================================
     _scheduleNextBeat() {
-      if (!this.playingMusic || this.mode !== "menu") return;
-      const bpm = 114;
-      const swing = 0.08;
+      if (!this.playingMusic || (this.mode !== "menu" && this.mode !== "battle")) return;
+
+      let bpm = 114;
+      let swing = 0.08;
+      if (this.mode === "battle") {
+        const blitzBoost = this.situation === "blitz" ? 12 : (this.combatHeat > 0.45 ? 5 : 0);
+        if (this.mapId === "clocktower") {
+          bpm = 130 + blitzBoost; swing = 0.14; // Brisk Parisian café jazz-march!
+        } else if (this.mapId === "snowforest") {
+          bpm = 92 + blitzBoost;  swing = 0.04; // Creeping snowy forest stealth!
+        } else if (this.mapId === "harbor44") {
+          bpm = 108 + blitzBoost; swing = 0.16; // Smoky 1940s noir harbor swing!
+        } else {
+          bpm = 118 + blitzBoost; swing = 0.08; // Grand Front bridge heroic-goofy march!
+        }
+      }
+
       const eighthMs = (60 / bpm / 2) * 1000;
       const factor = this.step % 2 === 0 ? 1 + swing : 1 - swing;
 
       if (!this.muted && !this.musicMuted && this.ctx && this.ctx.state === "running") {
-        this._playMenuBootcampStep(this.step);
+        if (this.mode === "menu") {
+          this._playMenuBootcampStep(this.step);
+        } else if (this.mapId === "clocktower") {
+          this._playFrenchTownStep(this.step);
+        } else if (this.mapId === "snowforest") {
+          this._playSnowForestStep(this.step);
+        } else if (this.mapId === "harbor44") {
+          this._playNoirHarborStep(this.step);
+        } else {
+          this._playGrandFrontStep(this.step);
+        }
       }
 
       this.step = (this.step + 1) % 64;
       this.musicTimer = setTimeout(() => this._scheduleNextBeat(), eighthMs * factor);
+    }
+
+    // French Musette Accordion reed synth (warm detuned reeds for Plaza del Reloj!)
+    _playAccordion(freq, dur, vol) {
+      const ctx = this.ctx;
+      const out = this._out();
+      const now = ctx.currentTime;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = Math.min(2600, freq * 2.4);
+      bp.Q.value = 1.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      bp.connect(g).connect(out);
+      [0.996, 1.004].forEach((det) => {
+        const osc = ctx.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(freq * det, now);
+        osc.connect(bp);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+      });
+    }
+
+    // Sneaky cartoon Pizzicato / Woodwind Pluck (for Bosque de Tinta Blanca!)
+    _playPluck(freq, dur, vol, wave = "triangle") {
+      const ctx = this.ctx;
+      const out = this._out();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now);
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(freq * 4.5, now);
+      lp.frequency.exponentialRampToValueAtTime(freq * 1.3, now + dur);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(lp).connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    // Shimmering icy Celesta / Glockenspiel bell (snowy eerie atmosphere!)
+    _playBell(freq, dur, vol) {
+      const ctx = this.ctx;
+      const out = this._out();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      osc.connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    // Brushed jazz ride / hi-hat (for French City & Noir Harbor!)
+    _playBrush(vol = 0.045, open = false) {
+      const ctx = this.ctx;
+      const out = this._out();
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 5200;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + (open ? 0.14 : 0.05));
+      src.connect(hp).connect(g).connect(out);
+      src.start(now);
+      src.stop(now + (open ? 0.15 : 0.06));
+    }
+
+    // 1) GRAN FRENTE 1944 (Río y Puentes): Heroic-Goofy Bridge Troop March (C Major / Mixolydian)
+    _playGrandFrontStep(s) {
+      const b = s % 16;
+      const hot = this.combatHeat > 0.38 || this.situation === "blitz";
+      if (b === 0 || b === 4 || b === 8 || b === 12) this._playKick(hot ? 0.14 : 0.10);
+      if (b === 2 || b === 6 || b === 10 || b === 14) this._playSnare(hot ? 0.075 : 0.05, true);
+      if (hot && (b === 7 || b === 15)) this._playSnare(0.055, true, 0.045);
+
+      const tuba = {
+        0: 130.81, 4: 98.00, 8: 130.81, 12: 110.00,
+        16: 130.81, 20: 98.00, 24: 116.54, 28: 98.00,
+        32: 174.61, 36: 130.81, 40: 146.83, 44: 98.00,
+        48: 130.81, 52: 116.54, 56: 110.00, 60: 98.00
+      };
+      if (tuba[s]) this._playTuba(tuba[s], 0.24, 0.145);
+
+      // Whistling-march inspired heroic brass with goofy cartoon slide bends!
+      const lead = {
+        0: [523.25, 0.20], 2: [659.25, 0.16], 4: [783.99, 0.24], 7: [659.25, 0.14],
+        8: [587.33, 0.18], 10: [659.25, 0.16], 12: [523.25, 0.30, 493.88, 3.2],
+        16: [523.25, 0.16], 18: [587.33, 0.16], 20: [659.25, 0.20], 22: [698.46, 0.16],
+        24: [783.99, 0.22], 26: [698.46, 0.15], 28: [587.33, 0.34, 554.37, 3.5],
+        32: [698.46, 0.20], 34: [783.99, 0.16], 36: [880.00, 0.22], 38: [783.99, 0.16],
+        40: [659.25, 0.18], 42: [587.33, 0.16], 44: [523.25, 0.24],
+        48: [587.33, 0.16], 50: [659.25, 0.16], 52: [698.46, 0.18], 54: [783.99, 0.16],
+        56: [659.25, 0.20], 58: [587.33, 0.16], 60: [523.25, 0.36, 554.37, 3.0]
+      };
+      if (lead[s]) this._playBrass(lead[s][0], lead[s][1], 0.105, lead[s][2] || null, lead[s][3] || 2.4);
+      // Cheeky marching piccolo fife chirp on phrase turns
+      if (s === 14 || s === 46) this._playBell(1046.5, 0.14, 0.045);
+      if (s === 15 || s === 47) this._playBell(1318.5, 0.16, 0.045);
+    }
+
+    // 2) PLAZA DEL RELOJ (Pueblo Francés): Lively French Accordion Café-Swing Under Fire!
+    _playFrenchTownStep(s) {
+      const b = s % 16;
+      const hot = this.combatHeat > 0.38 || this.situation === "blitz";
+      if (b === 0 || b === 4 || b === 8 || b === 12) this._playKick(0.10);
+      if (b === 2 || b === 6 || b === 10 || b === 14) this._playBrush(hot ? 0.06 : 0.042, b === 6 || b === 14);
+      if (hot && (b === 4 || b === 12)) this._playSnare(0.055, true);
+
+      // Bouncing Parisian gypsy-jazz upright bass (D minor -> F major -> A7!)
+      const bass = {
+        0: 146.83, 4: 110.00, 8: 146.83, 12: 130.81,
+        16: 116.54, 20: 146.83, 24: 110.00, 28: 98.00,
+        32: 174.61, 36: 130.81, 40: 146.83, 44: 110.00,
+        48: 116.54, 52: 110.00, 56: 98.00, 60: 110.00
+      };
+      if (bass[s]) this._playPluck(bass[s], 0.24, 0.16, "triangle");
+
+      // Jaunty French Musette Accordion melody (fast, bustling city energy!)
+      const acc = {
+        0: [587.33, 0.15], 2: [659.25, 0.13], 3: [698.46, 0.13], 4: [880.00, 0.22],
+        6: [698.46, 0.15], 8: [659.25, 0.16], 10: [587.33, 0.15], 12: [554.37, 0.24],
+        16: [587.33, 0.15], 18: [698.46, 0.15], 20: [783.99, 0.20], 22: [698.46, 0.14],
+        24: [659.25, 0.18], 26: [587.33, 0.14], 28: [440.00, 0.26],
+        32: [698.46, 0.18], 34: [783.99, 0.14], 36: [880.00, 0.22], 38: [932.33, 0.14],
+        40: [880.00, 0.16], 42: [783.99, 0.14], 44: [698.46, 0.22],
+        48: [659.25, 0.15], 50: [698.46, 0.14], 52: [587.33, 0.18], 54: [554.37, 0.14],
+        56: [440.00, 0.18], 58: [554.37, 0.14], 60: [587.33, 0.30]
+      };
+      if (acc[s]) this._playAccordion(acc[s][0], acc[s][1], 0.088);
+
+      // Playful goofy muted-trumpet Parisian horn replies!
+      if (s === 14) this._playBrass(440.00, 0.20, 0.095, 466.16, 3.8);
+      if (s === 30) this._playBrass(554.37, 0.24, 0.095, 587.33, 3.6);
+      if (s === 46) this._playBrass(659.25, 0.20, 0.095, 622.25, 3.6);
+      if (s === 62) this._playBrass(587.33, 0.22, 0.095, 659.25, 3.2);
+    }
+
+    // 3) BOSQUE DE TINTA BLANCA (Lago Helado): Calm, Creepy-Goofy Snowy Stealth! (E Harmonic Minor)
+    _playSnowForestStep(s) {
+      const b = s % 16;
+      const hot = this.combatHeat > 0.42 || this.situation === "blitz";
+      // Subtle heartbeat timpani in calm snow; tense military drum in combat
+      if (b === 0 || (hot && b === 8)) this._playKick(hot ? 0.12 : 0.075);
+      if (hot && (b === 4 || b === 12)) this._playSnare(0.045, false);
+
+      // Sneaky tiptoe bassoon/tuba stealth walk
+      const stealthBass = {
+        0: 82.41, 4: 98.00, 8: 110.00, 12: 123.47,
+        16: 82.41, 20: 98.00, 24: 116.54, 28: 110.00,
+        32: 98.00, 36: 123.47, 40: 130.81, 44: 123.47,
+        48: 110.00, 52: 98.00, 56: 92.50, 60: 82.41
+      };
+      if (stealthBass[s]) this._playTuba(stealthBass[s], 0.22, 0.12);
+
+      // Classic 1930s cartoon tiptoe pizzicato strings (spooky trees + playful creep!)
+      const pizz = {
+        0: 329.63, 2: 349.23, 4: 392.00, 6: 329.63,
+        8: 493.88, 12: 466.16, 14: 392.00,
+        16: 329.63, 18: 392.00, 20: 493.88, 22: 523.25,
+        24: 493.88, 28: 440.00,
+        32: 392.00, 34: 440.00, 36: 493.88, 38: 523.25,
+        40: 587.33, 42: 523.25, 44: 493.88,
+        48: 440.00, 50: 392.00, 52: 369.99, 54: 329.63,
+        56: 311.13, 60: 329.63
+      };
+      if (pizz[s]) this._playPluck(pizz[s], 0.16, 0.095, "triangle");
+
+      // Eerie icy winter celesta bells echoing through the snowy pines
+      if (s === 8 || s === 40) this._playBell(987.77, 0.75, 0.055);
+      if (s === 24 || s === 56) this._playBell(1244.51, 0.75, 0.050);
+      if (s === 60) this._playBell(1318.51, 0.90, 0.055);
+
+      // Goofy "uh-oh, something in the snow!" muted trombone slide!
+      if (s === 12) this._playBrass(246.94, 0.34, 0.085, 220.00, 4.0);
+      if (s === 28) this._playBrass(233.08, 0.36, 0.085, 207.65, 4.0);
+      if (s === 58) this._playBrass(246.94, 0.32, 0.085, 261.63, 3.6);
+    }
+
+    // 4) MUELLE 44 NOCTURNO (Barcos y Rieles): Smoky 1940s Noir Detective Swing (A Minor Blues!)
+    _playNoirHarborStep(s) {
+      const b = s % 16;
+      const hot = this.combatHeat > 0.38 || this.situation === "blitz";
+      if (b === 0 || b === 8) this._playKick(0.11);
+      if (b === 0 || b === 4 || b === 6 || b === 8 || b === 12 || b === 14) {
+        this._playBrush(b === 6 || b === 14 ? 0.052 : 0.036, b === 6 || b === 14);
+      }
+      if (hot && (b === 4 || b === 12)) this._playSnare(0.055, false);
+
+      // Slinky walking noir double-bass (A minor blues)
+      const walk = {
+        0: 110.00, 4: 130.81, 8: 146.83, 12: 155.56,
+        16: 164.81, 20: 146.83, 24: 130.81, 28: 123.47,
+        32: 146.83, 36: 164.81, 40: 174.61, 44: 164.81,
+        48: 110.00, 52: 130.81, 56: 164.81, 60: 103.83
+      };
+      if (walk[s]) this._playPluck(walk[s], 0.28, 0.165, "sawtooth");
+
+      // Sly muted noir trumpet / saxophone melody with cheeky cartoon wah-bends!
+      const noir = {
+        0: [440.00, 0.24], 3: [523.25, 0.18], 6: [587.33, 0.24],
+        10: [622.25, 0.22, 587.33, 4.2], 12: [523.25, 0.28],
+        18: [440.00, 0.20], 20: [392.00, 0.18], 24: [440.00, 0.36, 415.30, 3.8],
+        32: [587.33, 0.24], 35: [659.25, 0.18], 38: [698.46, 0.22],
+        42: [659.25, 0.24, 622.25, 4.0], 44: [587.33, 0.26],
+        48: [523.25, 0.20], 51: [440.00, 0.18], 54: [392.00, 0.18],
+        56: [329.63, 0.24], 60: [440.00, 0.42, 466.16, 3.6]
+      };
+      if (noir[s]) this._playBrass(noir[s][0], noir[s][1], 0.095, noir[s][2] || null, noir[s][3] || 3.4);
+
+      // Subtle smoky dock vibraphone accent on bar 1 & 3
+      if (s === 0 || s === 32) this._playBell(659.25, 0.55, 0.032);
     }
 
     _playBrass(freq, dur, vol, bendTo = null, muteQ = 2.4, delay = 0) {

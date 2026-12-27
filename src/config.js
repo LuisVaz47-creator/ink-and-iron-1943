@@ -266,7 +266,7 @@ window.InkIron = window.InkIron || {};
       name: "Gran Frente 1944 (Río y Puentes · 4v4)",
       desc: "Río central, 3 puentes de piedra, ciudad europea y 11 sectores",
       width: 3600, height: 2040, hqHp: 8500, shieldHp: 1200, shieldCount: 3, dominationTarget: 8,
-      audioTheme: "clocktower",
+      audioTheme: "grandfront",
       paperTint: "#ece1c4", roadTint: "#d5c49b", accentTint: "#c1ad81", decorType: "grandriver",
       sectors: [
         { id: "base_ally_n", name: "Base Norte Azul", x: 640, y: 610, owner: "ally", lane: "north", pads: [{ dx: -95, dy: -85, isGen: true }, { dx: 90, dy: -85, isGen: false }, { dx: 90, dy: 85, isGen: false }] },

@@ -4,7 +4,7 @@
   "description": "Guerra táctica de tinta 4v4 multiplataforma para PC, iOS y Android.",
   "start_url": "/",
   "scope": "/",
-  "display": "fullscreen",
+  "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
   "background_color": "#171512",
