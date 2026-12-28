@@ -42,6 +42,34 @@ window.InkIron = window.InkIron || {};
     }
   };
 
+  // Battlefront-II style WWII Cartoon Heroes ("Ases del Frente" — Fase 2+, max 1 per team!)
+  ns.HEROES = {
+    pyro: {
+      id: "pyro", icon: "🔥", name: 'Pyro "Lanzallamas"', short: "Lanzallamas",
+      cost: 900, hp: 580, speed: 192,
+      fireRate: 0.085, bulletDmg: 15, bulletSpeed: 420, bulletSpread: 0.24, bulletCount: 2,
+      bulletRange: 235, bulletSplash: 34, antiArmor: true, color: "#ff6b1a",
+      headline: "¡PYRO EL LANZALLAMAS ENTRA AL FRENTE!",
+      desc: "Chorro continuo de fuego que derrite escuadrones y búnkeres. Débil a larga distancia."
+    },
+    ghost: {
+      id: "ghost", icon: "🎯", name: 'El Fantasma "Sniper"', short: "Francotirador",
+      cost: 850, hp: 400, speed: 224,
+      fireRate: 0.82, bulletDmg: 135, bulletSpeed: 1080, bulletSpread: 0.005, bulletCount: 1,
+      bulletRange: 740, bulletSplash: 0, antiArmor: true, color: "#38bdf8",
+      headline: "¡EL FANTASMA FRANCOTIRADOR ACECHA EL MAPA!",
+      desc: "Disparos perforantes de altísimo alcance contra torretas y comandantes. Poca vida."
+    },
+    colossus: {
+      id: "colossus", icon: "⚙️", name: 'El Coloso "Blindado"', short: "Juggernaut",
+      cost: 950, hp: 860, speed: 148,
+      fireRate: 0.12, bulletDmg: 22, bulletSpeed: 640, bulletSpread: 0.09, bulletCount: 1,
+      bulletRange: 440, bulletSplash: 0, antiArmor: true, color: "#f59e0b",
+      headline: "¡EL COLOSO DE VAPOR MARCHA AL COMBATE!",
+      desc: "Armadura pesada (860 HP) y ametralladora rotativa. Lento contra artillería y bombarderos."
+    }
+  };
+
   // 4 Strongly Asymmetric Classes / Roles with Clear Strengths & Weaknesses!
   ns.FACTIONS = {
     star: {

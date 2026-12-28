@@ -43,6 +43,27 @@ SHOP_CALLS = {
     "donate": {"cost": 150, "cd": 8.0},
 }
 
+HEROES = {
+    "pyro": {
+        "id": "pyro", "name": 'Pyro "Lanzallamas"', "cost": 900, "hp": 580, "speed": 192.0,
+        "fireRate": 0.085, "bulletDmg": 15.0, "bulletSpeed": 420.0, "bulletSpread": 0.24, "bulletCount": 2,
+        "bulletRange": 235.0, "bulletSplash": 34.0, "antiArmor": True, "color": "#ff6b1a",
+        "headline": "¡PYRO EL LANZALLAMAS ENTRA AL FRENTE!",
+    },
+    "ghost": {
+        "id": "ghost", "name": 'El Fantasma "Sniper"', "cost": 850, "hp": 400, "speed": 224.0,
+        "fireRate": 0.82, "bulletDmg": 135.0, "bulletSpeed": 1080.0, "bulletSpread": 0.005, "bulletCount": 1,
+        "bulletRange": 740.0, "bulletSplash": 0.0, "antiArmor": True, "color": "#38bdf8",
+        "headline": "¡EL FANTASMA FRANCOTIRADOR ACECHA EL MAPA!",
+    },
+    "colossus": {
+        "id": "colossus", "name": 'El Coloso "Blindado"', "cost": 950, "hp": 860, "speed": 148.0,
+        "fireRate": 0.12, "bulletDmg": 22.0, "bulletSpeed": 640.0, "bulletSpread": 0.09, "bulletCount": 1,
+        "bulletRange": 440.0, "bulletSplash": 0.0, "antiArmor": True, "color": "#f59e0b",
+        "headline": "¡EL COLOSO DE VAPOR MARCHA AL COMBATE!",
+    },
+}
+
 TEAMS = {
     "ally": {"id": "ally", "name": "Equipo Azul"},
     "enemy": {"id": "enemy", "name": "Equipo Rojo"},
@@ -219,6 +240,7 @@ class ServerMatchEngine:
         self.smoke_zones = []
         self.mortar_strikes = []
         self.bombers = []
+        self.pings = []
         self.inputs: dict[str, dict] = {}
 
         self._init_world(players)
@@ -306,6 +328,8 @@ class ServerMatchEngine:
                     "rallyCd": 0.0, "ultCharge": 20.0, "buffTimer": 0.0, "slowTimer": 0.0,
                     "up": {"w": 0, "a": 0, "b": 0},
                     "callCds": {"medics": 0.0, "bomber": 0.0, "tank": 0.0, "donate": 0.0},
+                    "heroId": None, "stealthTimer": 0.0,
+                    "kills": 0, "structs": 0, "heals": 0.0, "captures": 0,
                     "alive": True, "respawnTimer": 0.0,
                     "ai": {"thinkTimer": 0.3 + random.random() * 0.6, "goalX": sx, "goalY": sy, "targetPad": None, "desiredBuild": None, "strafeDir": 1 if random.random() < 0.5 else -1, "strafeTimer": 1.5},
                 }
@@ -387,6 +411,10 @@ class ServerMatchEngine:
             self._buy_upgrade(cmd, str(msg.get("stat", "")))
         elif act == "buy_call":
             self._buy_call(cmd, str(msg.get("callId", "")), msg.get("tx"), msg.get("ty"))
+        elif act == "buy_hero":
+            self._buy_hero(cmd, str(msg.get("heroId", "")))
+        elif act == "radio_ping":
+            self._radio_ping(cmd, str(msg.get("kind", "attack")))
         elif act in ("build", "upgrade", "repair", "sell"):
             pad_idx = msg.get("padIdx")
             pad = self.pads[pad_idx] if isinstance(pad_idx, int) and 0 <= pad_idx < len(self.pads) else self._find_nearest_pad(cmd)
@@ -401,6 +429,33 @@ class ServerMatchEngine:
             elif act == "sell":
                 self._sell_pad(pad, cmd)
 
+    def has_team_hero(self, team: str) -> bool:
+        return any(c["team"] == team and c["alive"] and c["heroId"] is not None for c in self.commanders)
+
+    def _buy_hero(self, cmd: dict, hero_id: str):
+        hdef = HEROES.get(hero_id)
+        if not hdef or cmd["heroId"] is not None:
+            return
+        if self.phase < 2 and not self.blitz:
+            return
+        if self.has_team_hero(cmd["team"]) or cmd["bolts"] < hdef["cost"]:
+            return
+        cmd["bolts"] -= hdef["cost"]
+        cmd["heroId"] = hero_id
+        cmd["maxHp"] = hdef["hp"]
+        cmd["hp"] = float(hdef["hp"])
+        cmd["speed"] = float(hdef["speed"])
+        self._push_event("cap", cmd["x"], cmd["y"], tm=cmd["team"], t=f"⭐ {hdef['name'].upper()}!")
+        self._push_event("siren", cmd["x"], cmd["y"])
+        self._push_news(f"EXTRA|{hdef['headline']}|{cmd['name']} ({TEAMS[cmd['team']]['name']}) entró al campo como Héroe As.")
+
+    def _radio_ping(self, cmd: dict, kind: str):
+        labels = {"attack": "⚔️ ¡ATAQUEN AQUÍ!", "medic": "🏥 ¡NECESITO MÉDICO!", "defend": "🛡 ¡DEFIENDAN AQUÍ!"}
+        lbl = labels.get(kind, "⚔️ ¡ATAQUEN AQUÍ!")
+        self.pings.append({"team": cmd["team"], "x": cmd["x"], "y": cmd["y"], "kind": kind, "label": lbl, "life": 5.5})
+        self._push_event("ring", cmd["x"], cmd["y"], tm=cmd["team"])
+        self._push_news(f"📻 {cmd['name']}: {lbl}")
+
     def _buy_upgrade(self, cmd: dict, stat: str):
         costs = SHOP_UPGRADES.get(stat)
         if not costs:
@@ -414,10 +469,10 @@ class ServerMatchEngine:
             return
         cmd["bolts"] -= cost
         cmd["up"][k] = cur + 1
-        if stat == "armor":
+        if stat == "armor" and not cmd["heroId"]:
             cmd["maxHp"] += 75
             cmd["hp"] = min(float(cmd["maxHp"]), cmd["hp"] + 95.0)
-        elif stat == "boots":
+        elif stat == "boots" and not cmd["heroId"]:
             cmd["speed"] = round(cmd["fac"]["cmdSpeed"] * (1.0 + 0.10 * cmd["up"]["b"]))
         self._push_event("build", cmd["x"], cmd["y"], t=f"¡{stat.upper()} NV{cur+1}!")
 
@@ -479,6 +534,7 @@ class ServerMatchEngine:
         if cmd["bolts"] < cost:
             return False
         cmd["bolts"] -= cost
+        cmd["structs"] += 1
         self._place_structure(pad, type_id, cmd["team"], cmd["factionId"], False)
         self._push_event("build", pad["x"], pad["y"], t=f"-{cost} ⚙")
         return True
@@ -630,14 +686,14 @@ class ServerMatchEngine:
         if self.time >= self.match_duration and not self.blitz:
             self.blitz = True
             self.phase = 4
-            self._push_news("¡ÚLTIMA EDICIÓN! ¡Cayeron los escudos de los HQ! Ingresos 2x y velocidad máxima.")
+            self._push_news("EXTRA|¡ÚLTIMA EDICIÓN · MUERTE SÚBITA!|¡Cayeron los escudos de los HQ! Ingresos al máximo y velocidad 2x.")
             self._push_event("siren", self.world_w / 2, self.world_h / 2)
         elif self.time >= self.match_duration * 0.65 and self.phase < 3:
             self.phase = 3
-            self._push_news("¡FASE 3: ASALTO AL HQ! Los Generadores producen +25% extra.")
+            self._push_news("EXTRA|¡FASE 3: ASALTO FINAL AL HQ!|Generadores +20% · Héroes Ases listos en la Tienda (B).")
         elif self.time >= self.match_duration * 0.30 and self.phase < 2:
             self.phase = 2
-            self._push_news("¡FASE 2: ESCALADA BLINDADA! Momento de desplegar Tanques y Artillería.")
+            self._push_news("EXTRA|¡FASE 2: HÉROES ASES DESBLOQUEADOS!|Ya puedes pedir al Lanzallamas, Francotirador o Coloso en la Tienda (B).")
 
         self._update_sectors_and_income(dt)
         self._update_supply_drops(dt)
@@ -742,6 +798,8 @@ class ServerMatchEngine:
 
         for cmd in self.commanders:
             r = float(self.income_rate[cmd["team"]])
+            if cmd["heroId"]:
+                r *= 0.50  # Hero trade-off: 50% passive bolts while transformed!
             if cmd["isBot"]:
                 if self.difficulty == "easy":
                     r *= 0.78
@@ -753,12 +811,12 @@ class ServerMatchEngine:
         if ally_cnt >= dom_t:
             if self.domination_team != "ally":
                 self.domination_team, self.domination_timer = "ally", 0.0
-                self._push_news(f"¡DOMINACIÓN AZUL! Mantener {dom_t} sectores por {int(WORLD_DEFAULTS['dominationHoldSec'])}s para ganar.")
+                self._push_news(f"EXTRA|¡DOMINACIÓN DEL EQUIPO AZUL!|Mantener {dom_t} sectores por {int(WORLD_DEFAULTS['dominationHoldSec'])}s para ganar la guerra.")
             self.domination_timer += dt
         elif enemy_cnt >= dom_t:
             if self.domination_team != "enemy":
                 self.domination_team, self.domination_timer = "enemy", 0.0
-                self._push_news(f"¡DOMINACIÓN ROJA! ¡Recupera territorio antes de {int(WORLD_DEFAULTS['dominationHoldSec'])}s!")
+                self._push_news(f"EXTRA|¡DOMINACIÓN DEL EQUIPO ROJO!|¡Recuperen territorio antes de {int(WORLD_DEFAULTS['dominationHoldSec'])}s!")
             self.domination_timer += dt
         else:
             self.domination_team, self.domination_timer = None, 0.0
@@ -773,6 +831,7 @@ class ServerMatchEngine:
             near = dist(cmd["x"], cmd["y"], sec["x"], sec["y"]) < 260
             cmd["bolts"] += bonus if near else round(bonus * 0.30)
             if near:
+                cmd["captures"] += 1
                 cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + 16.0)
         for p in sec["pads"]:
             if p["structure"] and p["structure"]["team"] != team:
@@ -843,24 +902,29 @@ class ServerMatchEngine:
             else:
                 kept_m.append(m)
         self.mortar_strikes = kept_m
+        self.pings = [p for p in self.pings if (p.__setitem__("life", p["life"] - dt) or p["life"] > 0)]
 
     def _tick_cmd_timers(self, cmd: dict, dt: float):
-        for k in ("fireCd", "dashCd", "dashTimer", "rallyCd", "reinforceCd", "buffTimer", "slowTimer"):
+        for k in ("fireCd", "dashCd", "dashTimer", "rallyCd", "reinforceCd", "buffTimer", "slowTimer", "stealthTimer"):
             cmd[k] = max(0.0, cmd[k] - dt)
         for ck in cmd["callCds"]:
             cmd["callCds"][ck] = max(0.0, cmd["callCds"][ck] - dt)
         if cmd["alive"]:
             cmd["ultCharge"] = min(100.0, cmd["ultCharge"] + dt * 1.45)
             # Medic Commander healing aura!
-            if cmd["fac"]["healAura"] > 0:
+            if cmd["fac"]["healAura"] > 0 and not cmd["heroId"]:
                 rad = cmd["fac"]["healAura"]
                 for ally in self.units:
-                    if ally["alive"] and ally["team"] == cmd["team"] and ally["id"] != cmd["id"] and dist(cmd["x"], cmd["y"], ally["x"], ally["y"]) < rad:
-                        ally["hp"] = min(float(ally["maxHp"]), ally["hp"] + 16.0 * dt)
+                    if ally["alive"] and ally["team"] == cmd["team"] and ally["id"] != cmd["id"] and ally["hp"] < ally["maxHp"] and dist(cmd["x"], cmd["y"], ally["x"], ally["y"]) < rad:
+                        heal = min(16.0 * dt, float(ally["maxHp"]) - ally["hp"])
+                        ally["hp"] += heal
+                        cmd["heals"] += heal
                 for p in self.pads:
                     st = p["structure"]
                     if st and st["built"] and st["team"] == cmd["team"] and st["hp"] < st["maxHp"] and dist(cmd["x"], cmd["y"], p["x"], p["y"]) < rad:
-                        st["hp"] = min(float(st["maxHp"]), st["hp"] + 18.0 * dt)
+                        heal = min(18.0 * dt, float(st["maxHp"]) - st["hp"])
+                        st["hp"] += heal
+                        cmd["heals"] += heal
         else:
             cmd["respawnTimer"] -= dt
             if cmd["respawnTimer"] <= 0:
@@ -919,6 +983,24 @@ class ServerMatchEngine:
             cmd["hp"] = min(float(cmd["maxHp"]), cmd["hp"] + 28.0 * dt)
 
     def _fire_cmd_weapon(self, cmd: dict):
+        if cmd["heroId"] and cmd["heroId"] in HEROES:
+            hdef = HEROES[cmd["heroId"]]
+            cmd["fireCd"] = max(0.06, hdef["fireRate"] * (0.78 if cmd["buffTimer"] > 0 else 1.0))
+            for _ in range(hdef["bulletCount"]):
+                a = cmd["angle"] + (random.random() - 0.5) * hdef["bulletSpread"] * 2
+                self.projectiles.append({
+                    "team": cmd["team"], "ownerCmd": cmd,
+                    "x": cmd["x"] + math.cos(cmd["angle"]) * 24, "y": cmd["y"] + math.sin(cmd["angle"]) * 24,
+                    "vx": math.cos(a) * hdef["bulletSpeed"], "vy": math.sin(a) * hdef["bulletSpeed"],
+                    "dmg": float(hdef["bulletDmg"]),
+                    "radius": 8.5 if cmd["heroId"] == "pyro" else (5.5 if cmd["heroId"] == "ghost" else 5.0),
+                    "life": hdef["bulletRange"] / hdef["bulletSpeed"],
+                    "splash": float(hdef["bulletSplash"]),
+                    "antiArmor": True, "applySlow": False,
+                    "color": hdef["color"],
+                })
+            return
+
         fac = cmd["fac"]
         w_lv = cmd["up"]["w"]
         dmg_mult = 1.0 + 0.22 * w_lv
@@ -1406,18 +1488,35 @@ class ServerMatchEngine:
             loot_scale = clamp(get_economy_mult(self.match_duration) + 0.12, 0.45, 1.15)
             dm = ((owner_cmd["fac"]["coinDropMult"] if owner_cmd else 1.0) + (0.25 if u["factionId"] == "winter" else 0.0)) * loot_scale
             if u["kind"] == "commander":
+                was_hero = u["heroId"]
                 u["respawnTimer"] = 6.0
-                self._spawn_coins(u["x"], u["y"], 5, max(4, round(12 * dm)))
-                self._push_event("boom", u["x"], u["y"], r=46, t="¡K.O.!")
-                if owner_cmd:
-                    owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 16.0)
-                self._push_news(f"¡{u['name']} cayó fuera de combate!")
+                if was_hero:
+                    # Revert Hero back to normal upgraded Commander on death + award +200 bounty!
+                    u["heroId"] = None
+                    u["maxHp"] = u["fac"]["cmdHp"] + u["up"]["a"] * 75
+                    u["speed"] = float(round(u["fac"]["cmdSpeed"] * (1.0 + 0.10 * u["up"]["b"])))
+                    self._spawn_coins(u["x"], u["y"], 8, 20)
+                    self._push_event("boom", u["x"], u["y"], r=64, t="¡HÉROE CAÍDO!")
+                    if owner_cmd:
+                        owner_cmd["bolts"] += 200
+                        owner_cmd["kills"] += 1
+                        owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 25.0)
+                    killer_txt = f"{owner_cmd['name']} cobró +200 ⚙ de botín." if owner_cmd else "El frente respira de nuevo."
+                    self._push_news(f"EXTRA|¡CAYÓ {HEROES[was_hero]['name'].upper()}!|{u['name']} fue derrotado. {killer_txt}")
+                else:
+                    self._spawn_coins(u["x"], u["y"], 5, max(4, round(12 * dm)))
+                    self._push_event("boom", u["x"], u["y"], r=46, t="¡K.O.!")
+                    if owner_cmd:
+                        owner_cmd["kills"] += 1
+                        owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + 16.0)
+                    self._push_news(f"¡{u['name']} cayó fuera de combate!")
             else:
                 is_t = u["kind"] == "tank"
                 self._spawn_coins(u["x"], u["y"], 4 if is_t else 2, max(3, round((12 if is_t else 7) * dm)))
                 if is_t:
                     self._push_event("boom", u["x"], u["y"], r=42)
                 if owner_cmd:
+                    owner_cmd["kills"] += 1
                     owner_cmd["ultCharge"] = min(100.0, owner_cmd["ultCharge"] + (10.0 if is_t else 3.0))
 
     def _damage_structure(self, pad: dict, dmg: float, team: str, anti: bool, owner_cmd):
@@ -1432,6 +1531,8 @@ class ServerMatchEngine:
             self._push_event("boom", pad["x"], pad["y"], r=52)
             loot_scale = clamp(get_economy_mult(self.match_duration) + 0.12, 0.45, 1.15)
             self._spawn_coins(pad["x"], pad["y"], 5 if was_gen else 3, max(5, round(14 * loot_scale)))
+            if owner_cmd:
+                owner_cmd["structs"] += 1
             if was_gen:
                 if owner_cmd:
                     owner_cmd["bolts"] += max(35, round(90 * get_economy_mult(self.match_duration)))
@@ -1446,7 +1547,10 @@ class ServerMatchEngine:
             loot_scale = clamp(get_economy_mult(self.match_duration) + 0.12, 0.45, 1.15)
             self._spawn_coins(sn["x"], sn["y"], 6, max(6, round(16 * loot_scale)))
             up = self.has_active_shield(sn["team"])
-            self._push_news(f"¡Cayó un Escudo del HQ de {TEAMS[sn['team']]['name']}!" if up else f"¡ESCUDO DEL HQ DE {TEAMS[sn['team']]['name'].upper()} CAÍDO!")
+            if up:
+                self._push_news(f"¡Cayó un Escudo del HQ de {TEAMS[sn['team']]['name']}!")
+            else:
+                self._push_news(f"EXTRA|¡ESCUDO DEL HQ {TEAMS[sn['team']]['name'].upper()} CAÍDO!|El Cuartel General queda expuesto al ataque directo.")
 
     def _damage_hq(self, hq: dict, dmg: float, attacker: str, anti: bool):
         sh = self.has_active_shield(hq["team"])
@@ -1516,6 +1620,18 @@ class ServerMatchEngine:
         self.winner = winner
         self.win_reason = reason
 
+    def get_scoreboard(self) -> list[dict]:
+        rows = []
+        for c in self.commanders:
+            score = c["kills"] * 10 + c["structs"] * 15 + c["captures"] * 20 + int(c["heals"] // 35)
+            rows.append({
+                "name": c["name"], "team": c["team"], "isBot": c["isBot"], "faction": c["factionId"],
+                "kills": c["kills"], "structs": c["structs"], "captures": c["captures"], "heals": round(c["heals"]),
+                "score": score,
+            })
+        rows.sort(key=lambda r: r["score"], reverse=True)
+        return rows
+
     def get_snapshot(self, full: bool = True) -> dict:
         ev = self.pending_events
         self.pending_events = []
@@ -1537,6 +1653,7 @@ class ServerMatchEngine:
                     1 if c["buffTimer"] > 0 else 0,
                     [c["up"]["w"], c["up"]["a"], c["up"]["b"]],
                     [round(c["callCds"]["medics"], 1), round(c["callCds"]["bomber"], 1), round(c["callCds"]["tank"], 1), round(c["callCds"]["donate"], 1)],
+                    c["heroId"] or "",
                 ]
                 for c in self.commanders
             ],
@@ -1556,6 +1673,7 @@ class ServerMatchEngine:
             "sm": [[round(z["x"]), round(z["y"]), round(z["radius"]), round(z["timer"], 1)] for z in self.smoke_zones],
             "mo": [[round(m["x"]), round(m["y"]), round(m["radius"]), round(max(0.0, min(m["delay"], m["maxDelay"])), 2), round(m["maxDelay"], 2)] for m in self.mortar_strikes],
             "bm": [[round(b["x"]), round(b["y"]), round(b["angle"], 2), 0 if b["team"] == "ally" else 1] for b in self.bombers],
+            "pg": [[round(p["x"]), round(p["y"]), 0 if p["team"] == "ally" else 1, p["kind"], round(p["life"], 1)] for p in self.pings],
             "ev": ev,
         }
         if full:

@@ -9,7 +9,10 @@
   let paused = false;
   let radialPad = null;
   let shopOpen = false;
+  let activeShopTab = "upgrades";
+  let shopOpenedAt = 0;
   let newsTimer = 0;
+  let extraTimer = 0;
   let audioSyncTimer = 0;
   let netSyncTimer = 0;
   let hudThrottleTimer = 0;
@@ -195,10 +198,25 @@
   }
 
   function showNews(text) {
+    if (!text) return;
+    if (text.startsWith("EXTRA|")) {
+      const parts = text.split("|");
+      const title = parts[1] || "¡EDICIÓN EXTRAORDINARIA!";
+      const sub = parts[2] || "Última hora desde el frente.";
+      const box = $("ui-extra-paper");
+      $("ui-extra-headline").textContent = title;
+      $("ui-extra-sub").textContent = sub;
+      box.classList.remove("hidden");
+      box.style.animation = "none";
+      void box.offsetWidth;
+      box.style.animation = "";
+      extraTimer = 4.5;
+      return;
+    }
     const banner = $("ui-newsreel");
     $("ui-newsreel-text").textContent = text;
     banner.classList.remove("hidden");
-    newsTimer = 4.6;
+    newsTimer = 4.2;
   }
 
   // --- START SOLO OR ONLINE AUTHORITATIVE MATCH ---
@@ -285,6 +303,23 @@
       <div class="stat-tile"><div class="stat-label">SECTORES</div><div class="stat-val">${st.sectorsCaptured}</div></div>
       <div class="stat-tile"><div class="stat-label">TANQUES</div><div class="stat-val">${st.tanksSpawned}</div></div>
     `;
+    const board = res.scoreboard || (engine && engine.getScoreboard ? engine.getScoreboard() : []);
+    const mvpWrap = $("end-mvp-wrap");
+    const mvpBoard = $("end-mvp-board");
+    if (Array.isArray(board) && board.length > 0 && mvpWrap && mvpBoard) {
+      mvpWrap.classList.remove("hidden");
+      mvpBoard.innerHTML = `<div class="mvp-row head"><span>COMANDANTE</span><span>BAJAS</span><span>OBRAS</span><span>ZONAS</span><span>CURA</span></div>`;
+      board.slice(0, 8).forEach((r, idx) => {
+        const dot = r.team === "ally" ? "🔵" : "🔴";
+        const crown = idx === 0 ? "🏆 " : "";
+        const row = document.createElement("div");
+        row.className = "mvp-row" + (idx === 0 ? " crown" : "");
+        row.innerHTML = `<span>${crown}${dot} ${r.name}</span><span>${r.kills}</span><span>${r.structs}</span><span>${r.captures}</span><span>${r.heals}</span>`;
+        mvpBoard.appendChild(row);
+      });
+    } else if (mvpWrap) {
+      mvpWrap.classList.add("hidden");
+    }
     $("btn-play-again").classList.toggle("hidden", matchMode === "online" && !ns.Net.isHost);
   }
 
@@ -392,7 +427,7 @@
     if (engine && matchMode === "online") {
       engine.gameOver = true;
       ns.Audio.setMode("silent");
-      showEndScreen({ winner: msg.winner, reason: msg.reason, duration: msg.duration });
+      showEndScreen({ winner: msg.winner, reason: msg.reason, duration: msg.duration, scoreboard: msg.scoreboard });
     }
   });
   ns.Net.on("return_lobby", () => {
@@ -408,8 +443,8 @@
     if (matchMode === "online") {
       ns.Net.send({ type: "action", action, ...payload });
       if (action === "dash") ns.Audio.playDash();
-      if (action === "rally") ns.Audio.playWhistle();
-      if (action === "build" || action === "upgrade" || action === "repair" || action === "buy_upgrade" || action === "buy_call") ns.Audio.playBuild();
+      if (action === "rally" || action === "radio_ping") ns.Audio.playWhistle();
+      if (action === "build" || action === "upgrade" || action === "repair" || action === "buy_upgrade" || action === "buy_call" || action === "buy_hero") ns.Audio.playBuild();
       return;
     }
 
@@ -419,6 +454,8 @@
     else if (action === "reinforce") engine.triggerReinforce(cmd);
     else if (action === "buy_upgrade") engine.buyUpgrade(cmd, payload.stat);
     else if (action === "buy_call") engine.buyCall(cmd, payload.callId, payload.tx, payload.ty);
+    else if (action === "buy_hero") engine.buyHero(cmd, payload.heroId);
+    else if (action === "radio_ping") engine.radioPing(cmd, payload.kind);
     else if (action === "build") {
       const pad = (typeof payload.padIdx === "number" ? engine.pads[payload.padIdx] : null) || engine.findNearestPlayerPad();
       if (pad) engine.buildOnPad(pad, payload.typeId, cmd);
@@ -434,14 +471,26 @@
     }
   }
 
-  // --- TACTICAL FIELD SHOP (Upgrades + Consumable Strikes) ---
+  // --- TACTICAL FIELD SHOP (3 Clean Tabs + 320ms Anti-Misclick Guard!) ---
+  function switchShopTab(tab) {
+    activeShopTab = tab;
+    $("shop-tabs").querySelectorAll(".shop-tab").forEach((b) => {
+      b.classList.toggle("active", b.dataset.shopTab === tab);
+    });
+    $("shop-pane-upgrades").classList.toggle("hidden", tab !== "upgrades");
+    $("shop-pane-calls").classList.toggle("hidden", tab !== "calls");
+    $("shop-pane-heroes").classList.toggle("hidden", tab !== "heroes");
+  }
+
   function openShop() {
     if (!engine || engine.gameOver) return;
     closeRadial();
     shopOpen = true;
+    shopOpenedAt = performance.now();
     input.radialOpen = true;
     input.mouseDown = false;
     input.touchFiring = false;
+    switchShopTab("upgrades"); // Always opens safely on Upgrades (never accidentally triggers Bomber!)
     renderShopContents();
     $("shop-menu").classList.remove("hidden");
   }
@@ -450,6 +499,10 @@
     shopOpen = false;
     if (!radialPad) input.radialOpen = false;
     $("shop-menu").classList.add("hidden");
+  }
+
+  function _shopGuardOk() {
+    return (performance.now() - shopOpenedAt) > 320;
   }
 
   function renderShopContents() {
@@ -478,7 +531,9 @@
           </div>
           <div class="build-desc">${u.desc}</div>
         </div>`;
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        if (!_shopGuardOk()) return;
         dispatchAction("buy_upgrade", { stat: u.id });
         setTimeout(renderShopContents, 90);
       };
@@ -502,7 +557,9 @@
           </div>
           <div class="build-desc">${c.desc}</div>
         </div>`;
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        if (!_shopGuardOk()) return;
         const a = isTouchMode ? engine.findAutoAimAngle(cmd) : cmd.angle;
         const tx = isTouchMode ? cmd.x + Math.cos(a) * 260 : input.worldMouseX;
         const ty = isTouchMode ? cmd.y + Math.sin(a) * 260 : input.worldMouseY;
@@ -511,6 +568,42 @@
       };
       callGrid.appendChild(btn);
     });
+
+    const heroGrid = $("shop-heroes-grid");
+    if (heroGrid && ns.HEROES) {
+      heroGrid.innerHTML = "";
+      const unlocked = engine.phase >= 2 || engine.blitzTriggered;
+      const teamHasHero = engine.hasTeamHero(cmd.team);
+      const banner = $("shop-hero-banner");
+      if (banner) {
+        if (!unlocked) banner.textContent = "🔒 Héroes Ases se desbloquean en FASE 2 (al 30% de la partida). ¡Ahorra Bonos!";
+        else if (cmd.heroId) banner.textContent = `⭐ ¡Ya estás jugando como ${ns.HEROES[cmd.heroId].name}! Al caer volverás a tu Comandante normal.`;
+        else if (teamHasHero) banner.textContent = "⏳ Ya hay 1 Héroe As activo en tu equipo (máximo 1 por bando a la vez).";
+        else banner.textContent = "⭐ ¡FASE 2+ ACTIVA! Elige tu Héroe As (Máx. 1 por equipo · 50% bonos pasivos · +200 ⚙ botín al enemigo si caes).";
+      }
+      Object.values(ns.HEROES).forEach((h) => {
+        const btn = document.createElement("button");
+        btn.className = "build-option hero-card";
+        btn.dataset.heroId = h.id;
+        btn.disabled = !unlocked || teamHasHero || !!cmd.heroId || cmd.bolts < h.cost;
+        btn.innerHTML = `
+          <span class="build-icon">${h.icon}</span>
+          <div class="build-info">
+            <div class="build-name">
+              <span>${h.name}</span>
+              <span class="build-cost">${unlocked ? h.cost + " ⚙" : "FASE 2"}</span>
+            </div>
+            <div class="build-desc">${h.desc}</div>
+          </div>`;
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          if (!_shopGuardOk()) return;
+          dispatchAction("buy_hero", { heroId: h.id });
+          closeShop();
+        };
+        heroGrid.appendChild(btn);
+      });
+    }
   }
 
   // --- RADIAL BUILD MENU ---
@@ -746,6 +839,15 @@
         const cst = btn.querySelector(".build-cost");
         if (cst) cst.textContent = cd > 0 ? `${Math.ceil(cd)}s` : `${c.cost} ⚙`;
       });
+      const unlocked = engine.phase >= 2 || engine.blitzTriggered;
+      const teamHasHero = engine.hasTeamHero(cmd.team);
+      $("shop-heroes-grid").querySelectorAll("button[data-hero-id]").forEach((btn) => {
+        const h = ns.HEROES && ns.HEROES[btn.dataset.heroId];
+        if (!h) return;
+        btn.disabled = !unlocked || teamHasHero || !!cmd.heroId || cmd.bolts < h.cost;
+        const cst = btn.querySelector(".build-cost");
+        if (cst) cst.textContent = unlocked ? `${h.cost} ⚙` : "FASE 2";
+      });
     }
   }
 
@@ -818,8 +920,9 @@
       const a = engine.findAutoAimAngle(cmd);
       dispatchAction("rally", { tx: cmd.x + Math.cos(a) * 260, ty: cmd.y + Math.sin(a) * 260 });
     });
-    $("t-shop").addEventListener("pointerdown", (e) => {
+    $("t-shop").addEventListener("click", (e) => {
       e.preventDefault();
+      e.stopPropagation();
       if (shopOpen) closeShop(); else openShop();
     });
     $("t-ult").addEventListener("pointerdown", (e) => {
@@ -1004,8 +1107,22 @@
   // --- HUD & MODAL BUTTONS ---
   $("btn-start").addEventListener("click", startSoloMatch);
   $("radial-close").addEventListener("click", closeRadial);
-  $("btn-shop").addEventListener("click", () => { if (shopOpen) closeShop(); else openShop(); });
-  $("shop-close").addEventListener("click", closeShop);
+  $("btn-shop").addEventListener("click", (e) => { e.stopPropagation(); if (shopOpen) closeShop(); else openShop(); });
+  $("shop-close").addEventListener("click", (e) => { e.stopPropagation(); closeShop(); });
+  $("shop-close-x").addEventListener("click", (e) => { e.stopPropagation(); closeShop(); });
+  $("shop-menu").addEventListener("pointerdown", (e) => e.stopPropagation());
+  $("shop-tabs").querySelectorAll(".shop-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      switchShopTab(tabBtn.dataset.shopTab);
+    });
+  });
+  document.querySelectorAll(".ping-pill").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dispatchAction("radio_ping", { kind: btn.dataset.ping });
+    });
+  });
   $("btn-pause").addEventListener("click", togglePause);
   $("btn-resume").addEventListener("click", togglePause);
   $("btn-restart").addEventListener("click", () => {
@@ -1152,6 +1269,10 @@
           if (newsTimer > 0) {
             newsTimer -= dt;
             if (newsTimer <= 0) $("ui-newsreel").classList.add("hidden");
+          }
+          if (extraTimer > 0) {
+            extraTimer -= dt;
+            if (extraTimer <= 0) $("ui-extra-paper").classList.add("hidden");
           }
         }
 

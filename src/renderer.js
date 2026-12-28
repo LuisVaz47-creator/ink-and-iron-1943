@@ -421,6 +421,7 @@ window.InkIron = window.InkIron || {};
         this._drawProjectiles(ctx, engine, view);
         this._drawSmokeZones(ctx, engine, view);
         this._drawBombers(ctx, engine, view);
+        this._drawPings(ctx, engine, view);
         this._drawParticles(ctx, engine, view);
         this._drawPopTexts(ctx, engine, view);
         if (showCrosshair) this._drawCrosshairHint(ctx, engine, worldMouse);
@@ -1070,8 +1071,9 @@ window.InkIron = window.InkIron || {};
     _drawCartoonSoldier(ctx, u, engine) {
       const isCmd = u.kind === "commander";
       const isMe = isCmd && u.playerId === engine.localPlayerId;
+      const heroId = isCmd ? u.heroId : null;
       const teamCol = engine.getTeamColor(u.team);
-      const scale = isCmd ? 1.38 : u.role === "elite" ? 1.08 : 0.94;
+      const scale = heroId === "colossus" ? 1.66 : heroId ? 1.48 : isCmd ? 1.38 : u.role === "elite" ? 1.08 : 0.94;
       const frame = Math.floor(u.animTime * 2) / 2;
       const bob = Math.abs(Math.sin(frame)) * 3.5;
       const step = Math.sin(frame) * 5;
@@ -1101,7 +1103,7 @@ window.InkIron = window.InkIron || {};
       }
 
       // Medic Healing Aura (Doc Pip Commander OR Field Medic Squad Soldier!)
-      const isMedicUnit = u.role === "medic" || (isCmd && u.faction && u.faction.stats.healAura > 0);
+      const isMedicUnit = u.role === "medic" || (isCmd && !heroId && u.faction && u.faction.stats.healAura > 0);
       if (isMedicUnit) {
         const rad = isCmd ? u.faction.stats.healAura : 120;
         ctx.beginPath();
@@ -1114,15 +1116,40 @@ window.InkIron = window.InkIron || {};
       }
 
       if (isCmd) {
-        ctx.beginPath(); ctx.arc(0, 4, 24, 0, Math.PI * 2);
-        ctx.strokeStyle = isMe ? "#ffd24c" : teamCol;
-        ctx.lineWidth = isMe ? 4 : 2.8;
-        ctx.stroke();
+        if (heroId && ns.HEROES && ns.HEROES[heroId]) {
+          // Iconic Battlefront-style glowing Hero aura ring!
+          ctx.beginPath(); ctx.arc(0, 4, 29, 0, Math.PI * 2);
+          ctx.fillStyle = ns.HEROES[heroId].color + "26";
+          ctx.fill();
+          ctx.strokeStyle = ns.HEROES[heroId].color;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.arc(0, 4, 24, 0, Math.PI * 2);
+          ctx.strokeStyle = isMe ? "#ffd24c" : teamCol;
+          ctx.lineWidth = isMe ? 4 : 2.8;
+          ctx.stroke();
+        }
       }
 
       ctx.save();
       ctx.scale(scale, scale);
       ctx.translate(0, -bob);
+
+      // Pyro fuel backpack tank OR Colossus steam boiler chimney!
+      if (heroId === "pyro") {
+        ctx.fillStyle = "#dc2626";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.fillRect(-13, -7, 7, 15); ctx.strokeRect(-13, -7, 7, 15);
+        ctx.fillStyle = "#ffd24c";
+        ctx.fillRect(-12, -3, 5, 4);
+      } else if (heroId === "colossus") {
+        ctx.fillStyle = "#57534e";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.fillRect(-11, -24, 5, 13); ctx.strokeRect(-11, -24, 5, 13);
+      }
 
       // Rubber-hose legs & chunky 1930s black boots!
       ctx.strokeStyle = INK;
@@ -1137,50 +1164,69 @@ window.InkIron = window.InkIron || {};
       ctx.ellipse(5 - step * 0.7, 10.5, 4.8, 3, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Uniform torso + belt
-      ctx.fillStyle = u.hitFlash > 0.2 ? "#fff" : (isCmd ? "#cfc19b" : teamCol);
+      // Uniform torso + belt (or Armored Boiler Suit for Colossus / Stealth Cloak for Ghost!)
+      ctx.fillStyle = u.hitFlash > 0.2 ? "#fff"
+        : heroId === "colossus" ? "#78716c"
+        : heroId === "ghost" ? "#27333e"
+        : heroId === "pyro" ? "#a16207"
+        : (isCmd ? "#cfc19b" : teamCol);
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.ellipse(0, 1, 9.2, 9.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#4b3c2a";
+      ctx.beginPath(); ctx.ellipse(0, 1, heroId === "colossus" ? 12 : 9.2, heroId === "colossus" ? 11.5 : 9.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = heroId === "colossus" ? teamCol : "#4b3c2a";
       ctx.fillRect(-8, 3, 16, 3.2);
 
-      // Cream 1930s cartoon head + Pie-Cut Eyes (Cuphead / Mickey style!)
-      ctx.fillStyle = "#faf2dd";
+      // Cream 1930s cartoon head + Pie-Cut Eyes (or Gas Mask / Iron Visor for Heroes!)
+      ctx.fillStyle = heroId === "colossus" ? "#9ca3af" : "#faf2dd";
       ctx.beginPath(); ctx.arc(0, -10.5, 8.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
       const lookX = Math.cos(u.angle) * 2.5;
       const lookY = Math.sin(u.angle) * 1.4;
-      ctx.fillStyle = INK;
-      for (const ex of [-2.8, 2.8]) {
+      if (heroId === "colossus") {
+        // Glowing boiler-knight eye slit!
+        ctx.fillStyle = INK;
+        ctx.fillRect(-6 + lookX * 0.6, -12.5 + lookY * 0.6, 12, 4.5);
+        ctx.fillStyle = "#ffd24c";
+        ctx.fillRect(-4 + lookX * 0.6, -11.5 + lookY * 0.6, 8, 2.3);
+      } else if (heroId === "pyro") {
+        // Brass goggles + gas mask snout
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath(); ctx.arc(-2.8 + lookX, -11 + lookY, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(2.8 + lookX, -11 + lookY, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#3f3f46";
+        ctx.beginPath(); ctx.arc(lookX, -6.5 + lookY, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.fillStyle = INK;
+        for (const ex of [-2.8, 2.8]) {
+          ctx.beginPath();
+          ctx.ellipse(ex + lookX, -11 + lookY, 2.1, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#faf2dd";
+          ctx.beginPath();
+          ctx.moveTo(ex + lookX, -11 + lookY);
+          ctx.lineTo(ex + lookX + 2.2, -13 + lookY);
+          ctx.lineTo(ex + lookX + 2.2, -10.6 + lookY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = INK;
+        }
+        ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.ellipse(ex + lookX, -11 + lookY, 2.1, 3.2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Classic 1930s pie-cut sparkle wedge!
-        ctx.fillStyle = "#faf2dd";
-        ctx.beginPath();
-        ctx.moveTo(ex + lookX, -11 + lookY);
-        ctx.lineTo(ex + lookX + 2.2, -13 + lookY);
-        ctx.lineTo(ex + lookX + 2.2, -10.6 + lookY);
+        ctx.arc(lookX, -7.2 + lookY, 3.4, 0.05 * Math.PI, 0.95 * Math.PI);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
       }
-      // Expressive rubber-hose grin
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(lookX, -7.2 + lookY, 3.4, 0.05 * Math.PI, 0.95 * Math.PI);
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
 
-      // Faction WWII Helmet
-      ctx.fillStyle = teamCol;
+      // Faction WWII Helmet (or Sniper Hood!)
+      ctx.fillStyle = heroId === "ghost" ? "#1f2937" : heroId === "colossus" ? "#57534e" : teamCol;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       const hStyle = (u.faction && u.faction.helmetStyle) || "m1";
-      if (hStyle === "brodie") {
+      if (heroId === "ghost") {
+        ctx.moveTo(-10, -12); ctx.lineTo(0, -23); ctx.lineTo(10, -12);
+      } else if (hStyle === "brodie") {
         ctx.arc(0, -14.5, 9.2, Math.PI, 0); ctx.lineTo(13.5, -13.5); ctx.lineTo(-13.5, -13.5);
       } else if (hStyle === "stahlhelm") {
         ctx.arc(0, -13.5, 9.6, Math.PI, 0); ctx.lineTo(11.5, -10.5); ctx.lineTo(-11.5, -10.5);
@@ -1198,7 +1244,7 @@ window.InkIron = window.InkIron || {};
         ctx.fillRect(-3, -17.7, 6, 2.4);
       }
 
-      // Distinct WWII Weapon + White Mickey-style Glove + Spiky Muzzle Flash!
+      // Distinct WWII Weapon + Hero Super-Weapons!
       ctx.save();
       ctx.rotate(u.angle);
       const kick = (u.recoil || 0) * 4.5;
@@ -1207,17 +1253,34 @@ window.InkIron = window.InkIron || {};
       ctx.lineWidth = 2;
       const fid = u.faction && u.faction.id;
       let muzzleX = 19;
-      if (u.role === "bazooka") {
+      if (heroId === "pyro") {
+        // Brass-tipped heavy WWII Flamethrower nozzle!
+        ctx.fillRect(0 - kick, -3.5, 22, 7); ctx.strokeRect(0 - kick, -3.5, 22, 7);
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(19 - kick, -5, 5, 10); ctx.strokeRect(19 - kick, -5, 5, 10);
+        muzzleX = 25;
+      } else if (heroId === "ghost") {
+        // Extra-long scoped sniper rifle!
+        ctx.fillRect(0 - kick, -2, 29, 4); ctx.strokeRect(0 - kick, -2, 29, 4);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(7 - kick, -5.5, 10, 3); ctx.strokeRect(7 - kick, -5.5, 10, 3);
+        muzzleX = 30;
+      } else if (heroId === "colossus") {
+        // Twin rotary heavy minigun!
+        ctx.fillRect(2 - kick, -6, 23, 4.5); ctx.strokeRect(2 - kick, -6, 23, 4.5);
+        ctx.fillRect(2 - kick, 1.5, 23, 4.5); ctx.strokeRect(2 - kick, 1.5, 23, 4.5);
+        ctx.fillStyle = "#d97706";
+        ctx.fillRect(15 - kick, -7, 4, 14); ctx.strokeRect(15 - kick, -7, 4, 14);
+        muzzleX = 26;
+      } else if (u.role === "bazooka") {
         ctx.fillRect(-6 - kick, -3.5, 26, 6.5); ctx.strokeRect(-6 - kick, -3.5, 26, 6.5);
         muzzleX = 21;
       } else if (isCmd && fid === "iron") {
-        // Chunky heavy grenade launcher
         ctx.fillRect(0 - kick, -4, 19, 8); ctx.strokeRect(0 - kick, -4, 19, 8);
         ctx.fillStyle = "#6e6556";
         ctx.fillRect(5 - kick, -5, 6, 10); ctx.strokeRect(5 - kick, -5, 6, 10);
         muzzleX = 20;
       } else if (isCmd && (fid === "star" || fid === "winter")) {
-        // Iconic Thompson / PPSh with round drum magazine!
         ctx.fillRect(1 - kick, -2.5, 19, 5); ctx.strokeRect(1 - kick, -2.5, 19, 5);
         ctx.fillStyle = "#4b463d";
         ctx.beginPath(); ctx.arc(10 - kick, 4.5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -1258,14 +1321,15 @@ window.InkIron = window.InkIron || {};
       }
 
       if (isCmd) {
-        this._drawSmallBar(ctx, 0, -30 * scale, 42, u.hp / u.maxHp, teamCol);
+        this._drawSmallBar(ctx, 0, -30 * scale, heroId ? 54 : 42, u.hp / u.maxHp, heroId && ns.HEROES[heroId] ? ns.HEROES[heroId].color : teamCol);
         ctx.font = "bold 12px 'Courier New', monospace";
         ctx.textAlign = "center";
-        const label = isMe ? `★ ${u.name}` : u.name;
+        const heroTag = heroId && ns.HEROES[heroId] ? `${ns.HEROES[heroId].icon} ` : "";
+        const label = isMe ? `★ ${heroTag}${u.name}` : `${heroTag}${u.name}`;
         ctx.lineWidth = 3.5;
         ctx.strokeStyle = INK;
         ctx.strokeText(label, 0, -35 * scale);
-        ctx.fillStyle = isMe ? "#ffd24c" : "#fff7e0";
+        ctx.fillStyle = heroId ? "#ffdf6b" : (isMe ? "#ffd24c" : "#fff7e0");
         ctx.fillText(label, 0, -35 * scale);
       } else if (u.hp < u.maxHp) {
         this._drawSmallBar(ctx, 0, -28 * scale, 24, u.hp / u.maxHp, teamCol);
@@ -1469,6 +1533,31 @@ window.InkIron = window.InkIron || {};
       ctx.restore();
     }
 
+    _drawPings(ctx, engine, view) {
+      if (!Array.isArray(engine.pings) || engine.pings.length === 0) return;
+      for (const pg of engine.pings) {
+        if (!this._inView(pg.x, pg.y, 120, view)) continue;
+        const pulse = (engine.time * 2.2) % 1;
+        const col = pg.kind === "medic" ? "#16a34a" : pg.kind === "defend" ? "#2563eb" : "#dc2626";
+        const icon = pg.kind === "medic" ? "🏥" : pg.kind === "defend" ? "🛡" : "⚔️";
+        ctx.save();
+        ctx.translate(pg.x, pg.y);
+        ctx.globalAlpha = Math.min(1, pg.life * 0.5);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(0, 0, 18 + pulse * 52, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#f2e8cf";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, -28, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.font = "15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(icon, 0, -27);
+        ctx.restore();
+      }
+    }
+
     _drawBombers(ctx, engine, view) {
       if (!Array.isArray(engine.bombers) || engine.bombers.length === 0) return;
       for (const b of engine.bombers) {
@@ -1563,6 +1652,15 @@ window.InkIron = window.InkIron || {};
       for (const d of engine.supplyDrops) {
         ctx.fillStyle = "#ffd24c";
         ctx.fillRect(d.x * sx - 3, d.y * sy - 3, 6, 6);
+      }
+      if (Array.isArray(engine.pings)) {
+        for (const pg of engine.pings) {
+          ctx.strokeStyle = "#ffd24c";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pg.x * sx, pg.y * sy, 5 + ((engine.time * 12) % 6), 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
 
       const viewW = (this.width / this.zoom) * sx;

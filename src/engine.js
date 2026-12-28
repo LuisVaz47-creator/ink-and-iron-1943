@@ -70,6 +70,7 @@ window.InkIron = window.InkIron || {};
       this.smokeZones = [];
       this.mortarStrikes = [];
       this.bombers = [];
+      this.pings = [];
       this.decor = [];
       this.shake = 0;
       this.supplyTimer = 75;
@@ -329,6 +330,11 @@ window.InkIron = window.InkIron || {};
         slowTimer: 0,
         up: { w: 0, a: 0, b: 0 },
         callCds: { medics: 0, bomber: 0, tank: 0, donate: 0 },
+        heroId: null,
+        kills: 0,
+        structs: 0,
+        heals: 0,
+        captures: 0,
         alive: true,
         respawnTimer: 0,
         animTime: 0,
@@ -494,6 +500,47 @@ window.InkIron = window.InkIron || {};
         ns.Audio.playBuild();
       }
       return true;
+    }
+
+    hasTeamHero(team) {
+      return this.commanders.some(c => c.team === team && c.alive && !!c.heroId);
+    }
+
+    buyHero(cmd, heroId) {
+      const hdef = ns.HEROES && ns.HEROES[heroId];
+      if (!hdef || !cmd || !cmd.alive || cmd.heroId) return false;
+      if (this.phase < 2 && !this.blitzTriggered) return false;
+      if (this.hasTeamHero(cmd.team) || cmd.bolts < hdef.cost) return false;
+      cmd.bolts -= hdef.cost;
+      cmd.heroId = heroId;
+      cmd.maxHp = hdef.hp;
+      cmd.hp = hdef.hp;
+      cmd.speed = hdef.speed;
+      this._spawnRing(cmd.x, cmd.y, hdef.color, 95);
+      this._addPopText(cmd.x, cmd.y - 34, `⭐ ${hdef.name.toUpperCase()}!`, "#ffd24c");
+      ns.Audio.playSiren();
+      this.onNews(`EXTRA|${hdef.headline}|${cmd.name} (${ns.TEAMS[cmd.team].name}) entró al campo como Héroe As.`);
+      return true;
+    }
+
+    radioPing(cmd, kind = "attack") {
+      if (!cmd) return;
+      const labels = { attack: "⚔️ ¡ATAQUEN AQUÍ!", medic: "🏥 ¡NECESITO MÉDICO!", defend: "🛡 ¡DEFIENDAN AQUÍ!" };
+      const lbl = labels[kind] || labels.attack;
+      this.pings.push({ team: cmd.team, x: cmd.x, y: cmd.y, kind, label: lbl, life: 5.5 });
+      this._spawnRing(cmd.x, cmd.y, this.getTeamColor(cmd.team), 78);
+      ns.Audio.playWhistle();
+      this.onNews(`📻 ${cmd.name}: ${lbl}`);
+    }
+
+    getScoreboard() {
+      return this.commanders
+        .map(c => ({
+          name: c.name, team: c.team, isBot: c.isBot, faction: c.factionId,
+          kills: c.kills || 0, structs: c.structs || 0, captures: c.captures || 0, heals: Math.round(c.heals || 0),
+          score: (c.kills || 0) * 10 + (c.structs || 0) * 15 + (c.captures || 0) * 20 + Math.floor((c.heals || 0) / 35)
+        }))
+        .sort((a, b) => b.score - a.score);
     }
 
     _launchBomberRun(team, tx, ty, bombCount = 6) {
@@ -810,20 +857,21 @@ window.InkIron = window.InkIron || {};
           lc.fireCd = Math.max(0, lc.fireCd - dt);
           lc.recoil = Math.max(0, (lc.recoil || 0) - dt * 16);
           if (localInput.firing && !localInput.radialOpen && lc.fireCd <= 0) {
-            const fst = lc.faction.stats;
+            const hdef = lc.heroId && ns.HEROES[lc.heroId];
+            const fst = hdef || lc.faction.stats;
             lc.fireCd = fst.fireRate * (lc.buffTimer > 0 ? 0.68 : 1);
             lc.recoil = 1.0;
-            ns.Audio.playShot(fst.bulletDmg > 35);
+            ns.Audio.playShot(fst.bulletDmg > 35 || lc.heroId === "ghost");
             for (let b = 0; b < fst.bulletCount; b++) {
               const a = lc.angle + (Math.random() - 0.5) * fst.bulletSpread * 2;
               this.localTracers.push({
-                x: lc.x + Math.cos(lc.angle) * 20,
-                y: lc.y + Math.sin(lc.angle) * 20,
+                x: lc.x + Math.cos(lc.angle) * 22,
+                y: lc.y + Math.sin(lc.angle) * 22,
                 vx: Math.cos(a) * fst.bulletSpeed,
                 vy: Math.sin(a) * fst.bulletSpeed,
-                radius: fst.bulletDmg > 35 ? 5.5 : 4,
-                life: 0.28,
-                color: "#fff2a8"
+                radius: lc.heroId === "pyro" ? 8.5 : (fst.bulletDmg > 35 ? 5.5 : 4),
+                life: lc.heroId === "pyro" ? 0.45 : 0.28,
+                color: hdef ? hdef.color : "#fff2a8"
               });
             }
           }
@@ -939,14 +987,14 @@ window.InkIron = window.InkIron || {};
         this.blitzTriggered = true;
         this.phase = 4;
         ns.Audio.playSiren();
-        this.onNews("¡ÚLTIMA EDICIÓN! ¡Cayeron los escudos de los HQ! Ingresos 2x y velocidad máxima.");
+        this.onNews("EXTRA|¡ÚLTIMA EDICIÓN · MUERTE SÚBITA!|¡Cayeron los escudos de los HQ! Ingresos al máximo y velocidad 2x.");
         this.shake = 12;
       } else if (this.time >= dur * 0.65 && this.phase < 3) {
         this.phase = 3;
-        this.onNews("¡FASE 3: ASALTO AL HQ! Los Generadores producen +25% extra.");
+        this.onNews("EXTRA|¡FASE 3: ASALTO FINAL AL HQ!|Generadores +20% · Héroes Ases listos en la Tienda (B).");
       } else if (this.time >= dur * 0.30 && this.phase < 2) {
         this.phase = 2;
-        this.onNews("¡FASE 2: ESCALADA BLINDADA! Momento de desplegar Tanques y Artillería.");
+        this.onNews("EXTRA|¡FASE 2: HÉROES ASES DESBLOQUEADOS!|Ya puedes pedir al Lanzallamas, Francotirador o Coloso en la Tienda (B).");
       }
     }
 
@@ -1040,6 +1088,7 @@ window.InkIron = window.InkIron || {};
 
       for (const cmd of this.commanders) {
         let r = this.incomeRate[cmd.team];
+        if (cmd.heroId) r *= 0.5;
         if (cmd.isBot) {
           if (this.difficulty === "easy") r *= 0.78;
           if (this.difficulty === "hard") r *= 1.2;
@@ -1260,17 +1309,21 @@ window.InkIron = window.InkIron || {};
 
       if (cmd.alive) {
         cmd.ultCharge = Math.min(100, cmd.ultCharge + dt * 1.45);
-        if (cmd.faction.stats.healAura > 0) {
+        if (cmd.faction.stats.healAura > 0 && !cmd.heroId) {
           const rad = cmd.faction.stats.healAura;
           for (const ally of this.units) {
-            if (ally.alive && ally.team === cmd.team && ally.id !== cmd.id && dist(cmd.x, cmd.y, ally.x, ally.y) < rad) {
-              ally.hp = Math.min(ally.maxHp, ally.hp + 16 * dt);
+            if (ally.alive && ally.team === cmd.team && ally.id !== cmd.id && ally.hp < ally.maxHp && dist(cmd.x, cmd.y, ally.x, ally.y) < rad) {
+              const heal = Math.min(16 * dt, ally.maxHp - ally.hp);
+              ally.hp += heal;
+              cmd.heals = (cmd.heals || 0) + heal;
             }
           }
           for (const p of this.pads) {
             const st = p.structure;
             if (st && st.built && st.team === cmd.team && st.hp < st.maxHp && dist(cmd.x, cmd.y, p.x, p.y) < rad) {
-              st.hp = Math.min(st.maxHp, st.hp + 18 * dt);
+              const heal = Math.min(18 * dt, st.maxHp - st.hp);
+              st.hp += heal;
+              cmd.heals = (cmd.heals || 0) + heal;
             }
           }
         }
@@ -1288,6 +1341,26 @@ window.InkIron = window.InkIron || {};
     }
 
     _fireCommanderWeapon(cmd) {
+      if (cmd.heroId && ns.HEROES[cmd.heroId]) {
+        const h = ns.HEROES[cmd.heroId];
+        cmd.fireCd = Math.max(0.06, h.fireRate * (cmd.buffTimer > 0 ? 0.78 : 1));
+        cmd.recoil = 1.0;
+        for (let i = 0; i < h.bulletCount; i++) {
+          const a = cmd.angle + (Math.random() - 0.5) * h.bulletSpread * 2;
+          this.projectiles.push({
+            id: this._id(), team: cmd.team, ownerCmd: cmd,
+            x: cmd.x + Math.cos(cmd.angle) * 24, y: cmd.y + Math.sin(cmd.angle) * 24,
+            vx: Math.cos(a) * h.bulletSpeed, vy: Math.sin(a) * h.bulletSpeed,
+            dmg: h.bulletDmg,
+            radius: cmd.heroId === "pyro" ? 8.5 : (cmd.heroId === "ghost" ? 5.5 : 5),
+            life: h.bulletRange / h.bulletSpeed,
+            splash: h.bulletSplash || 0, antiArmor: true, color: h.color
+          });
+        }
+        if (cmd.playerId === this.localPlayerId) ns.Audio.playShot(cmd.heroId === "ghost");
+        return;
+      }
+
       const st = cmd.faction.stats;
       const wLv = (cmd.up && cmd.up.w) || 0;
       const dmgMult = 1 + 0.22 * wLv;
@@ -1947,23 +2020,45 @@ window.InkIron = window.InkIron || {};
         const dropMult = (((ownerCmd && ownerCmd.faction.stats.coinDropMult) || 1) + (u.faction.id === "winter" ? 0.25 : 0)) * lootScale;
 
         if (u.kind === "commander") {
+          const wasHero = u.heroId;
           u.respawnTimer = 6.0;
-          this._spawnExplosion(u.x, u.y, 46);
-          this._spawnCoins(u.x, u.y, 5, Math.max(4, Math.round(12 * dropMult)));
-          this._addPopText(u.x, u.y - 30, "¡K.O.!", "#ffd24c");
-          if (ownerCmd) ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + 16);
-          if (attackerTeam === this.getLocalTeam()) this.stats.kills++;
-          if (u.playerId === this.localPlayerId) {
-            ns.Audio.playExplosion(true);
-            this.shake = 10;
+          if (wasHero && ns.HEROES[wasHero]) {
+            u.heroId = null;
+            u.maxHp = u.faction.stats.cmdHp + ((u.up && u.up.a) || 0) * 75;
+            u.speed = Math.round(u.faction.stats.cmdSpeed * (1 + 0.1 * ((u.up && u.up.b) || 0)));
+            this._spawnExplosion(u.x, u.y, 64);
+            this._spawnCoins(u.x, u.y, 8, 20);
+            this._addPopText(u.x, u.y - 34, "¡HÉROE CAÍDO!", "#ffd24c");
+            if (ownerCmd) {
+              ownerCmd.bolts += 200;
+              ownerCmd.kills = (ownerCmd.kills || 0) + 1;
+              ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + 25);
+            }
+            this.onNews(`EXTRA|¡CAYÓ ${ns.HEROES[wasHero].name.toUpperCase()}!|${u.name} fue derribado. ${ownerCmd ? ownerCmd.name + " cobró +200 ⚙." : ""}`);
           } else {
-            this.onNews(`¡${u.name} cayó fuera de combate!`);
+            this._spawnExplosion(u.x, u.y, 46);
+            this._spawnCoins(u.x, u.y, 5, Math.max(4, Math.round(12 * dropMult)));
+            this._addPopText(u.x, u.y - 30, "¡K.O.!", "#ffd24c");
+            if (ownerCmd) {
+              ownerCmd.kills = (ownerCmd.kills || 0) + 1;
+              ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + 16);
+            }
+            if (attackerTeam === this.getLocalTeam()) this.stats.kills++;
+            if (u.playerId === this.localPlayerId) {
+              ns.Audio.playExplosion(true);
+              this.shake = 10;
+            } else {
+              this.onNews(`¡${u.name} cayó fuera de combate!`);
+            }
           }
         } else {
           const isTank = u.kind === "tank";
           this._spawnExplosion(u.x, u.y, isTank ? 42 : 18);
           this._spawnCoins(u.x, u.y, isTank ? 4 : 2, Math.max(3, Math.round((isTank ? 12 : 7) * dropMult)));
-          if (ownerCmd) ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + (isTank ? 10 : 3));
+          if (ownerCmd) {
+            ownerCmd.kills = (ownerCmd.kills || 0) + 1;
+            ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + (isTank ? 10 : 3));
+          }
           if (attackerTeam === this.getLocalTeam()) this.stats.kills++;
         }
       }
@@ -2138,6 +2233,10 @@ window.InkIron = window.InkIron || {};
         t.y -= 32 * dt;
         if (t.life <= 0) this.popTexts.splice(i, 1);
       }
+      for (let i = this.pings.length - 1; i >= 0; i--) {
+        this.pings[i].life -= dt;
+        if (this.pings[i].life <= 0) this.pings.splice(i, 1);
+      }
     }
 
     _checkWinConditions() {
@@ -2167,7 +2266,7 @@ window.InkIron = window.InkIron || {};
       this.winReason = reason;
       ns.Audio.setMode("silent");
       ns.Audio.playCapture();
-      this.onEnd({ winner, reason, duration: this.time, stats: this.stats });
+      this.onEnd({ winner, reason, duration: this.time, stats: this.stats, scoreboard: this.getScoreboard() });
     }
 
     // =========================================================================
@@ -2317,6 +2416,12 @@ window.InkIron = window.InkIron || {};
         if (Array.isArray(raw) && Array.isArray(raw[19])) {
           existing.callCds = { medics: raw[19][0], bomber: raw[19][1], tank: raw[19][2], donate: raw[19][3] };
         }
+        if (Array.isArray(raw) && raw.length > 20) {
+          existing.heroId = raw[20] || null;
+          if (existing.heroId && ns.HEROES[existing.heroId]) {
+            existing.speed = ns.HEROES[existing.heroId].speed;
+          }
+        }
         syncedCmds.push(existing);
       }
       this.commanders = syncedCmds;
@@ -2376,6 +2481,7 @@ window.InkIron = window.InkIron || {};
       this.smokeZones = s.sm.map(z => ({ x: z[0], y: z[1], radius: z[2], timer: z[3] }));
       this.mortarStrikes = s.mo.map(m => ({ x: m[0], y: m[1], radius: m[2], delay: m[3], maxDelay: m[4] }));
       this.bombers = Array.isArray(s.bm) ? s.bm.map(b => ({ x: b[0], y: b[1], angle: b[2], team: b[3] === 0 ? "ally" : "enemy" })) : [];
+      this.pings = Array.isArray(s.pg) ? s.pg.map(p => ({ x: p[0], y: p[1], team: p[2] === 0 ? "ally" : "enemy", kind: p[3], life: p[4] })) : [];
 
       // Play server-triggered VFX & SFX cleanly on every client!
       if (Array.isArray(s.ev) && s.ev.length > 0) {

@@ -10,9 +10,9 @@
   <meta name="theme-color" content="#171512" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
-  <link rel="manifest" href="manifest.json?v=12" />
+  <link rel="manifest" href="manifest.json?v=13" />
   <title>INK &amp; IRON: 1943 — Guerra Táctica 4v4</title>
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <div id="game-shell">
@@ -45,6 +45,14 @@
         <div id="ui-newsreel" class="newsreel-banner hidden">
           <span class="newsreel-badge">¡EXTRA!</span>
           <span id="ui-newsreel-text">¡Comienza la ofensiva!</span>
+        </div>
+        <div id="ui-extra-paper" class="extra-paper hidden" aria-live="polite">
+          <div class="extra-paper-meta">
+            <span>📰 EL DIARIO DEL FRENTE</span>
+            <span class="extra-stamp">¡EXTRA!</span>
+          </div>
+          <div id="ui-extra-headline" class="extra-paper-title">¡HÉROE EN EL FRENTE!</div>
+          <div id="ui-extra-sub" class="extra-paper-sub">Edición extraordinaria desde la trinchera.</div>
         </div>
       </div>
 
@@ -115,7 +123,12 @@
 
       <div class="hud-card minimap-card">
         <canvas id="minimap-canvas" width="210" height="118"></canvas>
-        <div class="controls-hint desktop-only">WASD Mover · Clic Disparo · E Construir · Q Silbato</div>
+        <div class="radio-ping-row" aria-label="Señales rápidas de radio">
+          <button type="button" class="ping-pill" data-ping="attack" title="Avisar: ¡Ataquen aquí!">⚔️ Atacar</button>
+          <button type="button" class="ping-pill" data-ping="medic" title="Avisar: ¡Necesito Médico!">🏥 Médico</button>
+          <button type="button" class="ping-pill" data-ping="defend" title="Avisar: ¡Defiendan aquí!">🛡 Defender</button>
+        </div>
+        <div class="controls-hint desktop-only">WASD Mover · Clic Disparo · E Construir · B Tienda</div>
       </div>
     </footer>
 
@@ -165,17 +178,33 @@
       <button id="radial-close" class="ink-btn small full">Cerrar (Esc / E)</button>
     </div>
 
-    <!-- TACTICAL FIELD SHOP MODAL (Commander Upgrades + Consumable Strikes) -->
+    <!-- TACTICAL FIELD SHOP MODAL (3 Clean Tabs + Anti-Misclick Guard!) -->
     <div id="shop-menu" class="hidden" role="dialog" aria-label="Tienda Táctica de Campo">
       <div class="radial-header">
-        <div class="radial-title">🛒 TIENDA TÁCTICA DE CAMPO</div>
-        <div id="shop-bolts-sub" class="radial-sub">Bonos: 220 ⚙</div>
+        <div>
+          <div class="radial-title">🛒 CATÁLOGO TÁCTICO DEL FRENTE</div>
+          <div id="shop-bolts-sub" class="radial-sub">Tus Bonos: 140 ⚙</div>
+        </div>
+        <button id="shop-close-x" type="button" class="ink-btn small" aria-label="Cerrar Tienda">✕</button>
       </div>
-      <div class="shop-section-title">MEJORAS DE TU COMANDANTE (PERMANENTES)</div>
-      <div id="shop-upgrades-grid" class="shop-grid-3"></div>
-      <div class="shop-section-title" style="margin-top:9px;">APOYOS TÁCTICOS EN EL CAMPO</div>
-      <div id="shop-calls-grid" class="radial-grid"></div>
-      <button id="shop-close" class="ink-btn small full">Cerrar Tienda (Esc / B)</button>
+      <div class="shop-tabs" id="shop-tabs">
+        <button type="button" class="shop-tab active" data-shop-tab="upgrades">⬆ Mejoras</button>
+        <button type="button" class="shop-tab" data-shop-tab="calls">✈ Apoyos</button>
+        <button type="button" class="shop-tab hero-tab" data-shop-tab="heroes">⭐ Héroes</button>
+      </div>
+      <div id="shop-pane-upgrades" class="shop-pane">
+        <div class="shop-section-title">MEJORAS PERMANENTES DE TU COMANDANTE</div>
+        <div id="shop-upgrades-grid" class="shop-grid-3"></div>
+      </div>
+      <div id="shop-pane-calls" class="shop-pane hidden">
+        <div class="shop-section-title">APOYOS TÁCTICOS Y ENVÍO DE BONOS</div>
+        <div id="shop-calls-grid" class="radial-grid"></div>
+      </div>
+      <div id="shop-pane-heroes" class="shop-pane hidden">
+        <div id="shop-hero-banner" class="shop-hero-note">⭐ Transforma a tu Comandante en un Héroe As (Fase 2+ · Máx. 1 por equipo · Si caes, vuelves normal).</div>
+        <div id="shop-heroes-grid" class="shop-heroes-stack"></div>
+      </div>
+      <button id="shop-close" class="ink-btn small full" style="margin-top:10px;">Cerrar Tienda (Esc / B)</button>
     </div>
 
     <!-- RESPAWN OVERLAY -->
@@ -457,14 +486,18 @@
 
     <!-- VICTORY / DEFEAT NEWSPAPER FRONT PAGE -->
     <section id="end-screen" class="modal-backdrop hidden">
-      <div class="newspaper-sheet compact">
+      <div class="newspaper-sheet end-paper-sheet">
         <div class="masthead-meta">
-          <span>EDICIÓN EXTRAORDINARIA</span>
+          <span>📰 EL DIARIO DEL FRENTE · EDICIÓN EXTRAORDINARIA</span>
           <span id="end-duration">09:45</span>
         </div>
         <h2 id="end-headline" class="game-title small">¡VICTORIA EN EL FRENTE!</h2>
         <p id="end-subline" class="pause-sub">El Equipo Azul demolió el Cuartel General enemigo.</p>
         <div id="end-stats" class="stats-grid"></div>
+        <div id="end-mvp-wrap" class="mvp-wrap hidden">
+          <div class="mvp-heading">🏆 CUADRO DE HONOR · MARCADOR DE LA BATALLA</div>
+          <div id="end-mvp-board" class="mvp-board"></div>
+        </div>
         <div class="pause-actions">
           <button id="btn-play-again" class="ink-btn primary">¡Revancha Inmediata!</button>
           <button id="btn-end-menu" class="ink-btn">Volver al Menú / Sala Familiar</button>
@@ -473,11 +506,11 @@
     </section>
   </div>
 
-  <script src="src/config.js?v=12"></script>
-  <script src="src/audio.js?v=12"></script>
-  <script src="src/network.js?v=12"></script>
-  <script src="src/engine.js?v=12"></script>
-  <script src="src/renderer.js?v=12"></script>
-  <script src="src/main.js?v=12"></script>
+  <script src="src/config.js?v=13"></script>
+  <script src="src/audio.js?v=13"></script>
+  <script src="src/network.js?v=13"></script>
+  <script src="src/engine.js?v=13"></script>
+  <script src="src/renderer.js?v=13"></script>
+  <script src="src/main.js?v=13"></script>
 </body>
 </html>

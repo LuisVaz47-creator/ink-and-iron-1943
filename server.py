@@ -376,6 +376,7 @@ class GameRoom:
                         "winner": self.engine.winner,
                         "reason": self.engine.win_reason,
                         "duration": self.engine.time,
+                        "scoreboard": self.engine.get_scoreboard(),
                     }, droppable=False)
                     break
 
