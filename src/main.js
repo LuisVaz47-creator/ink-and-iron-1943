@@ -210,7 +210,8 @@
       box.style.animation = "none";
       void box.offsetWidth;
       box.style.animation = "";
-      extraTimer = 4.5;
+      extraTimer = 4.6;
+      ns.Audio.playExtraNewsreel(title);
       return;
     }
     const banner = $("ui-newsreel");
@@ -1253,7 +1254,7 @@
           if (audioSyncTimer >= 0.35) {
             audioSyncTimer = 0;
             const st = engine.getAudioState();
-            ns.Audio.setSituation(st.situation, st.combatHeat);
+            ns.Audio.setSituation(st.situation, st.combatHeat, st.heroActive);
           }
 
           // Online clients send lightweight input at ~15 Hz to authoritative server

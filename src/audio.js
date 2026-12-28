@@ -12,6 +12,7 @@ window.InkIron = window.InkIron || {};
       this.mapId = "clocktower";
       this.situation = "skirmish";
       this.combatHeat = 0;
+      this.heroActive = false;
 
       this.musicTimer = null;
       this.step = 0;
@@ -96,6 +97,9 @@ window.InkIron = window.InkIron || {};
 
     toggleMute() {
       this.muted = !this.muted;
+      if (this.muted && "speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
       this._syncAmbienceVolume();
       return this.muted;
     }
@@ -133,9 +137,10 @@ window.InkIron = window.InkIron || {};
       }
     }
 
-    setSituation(situation, combatHeat = 0) {
+    setSituation(situation, combatHeat = 0, heroActive = false) {
       this.situation = situation || "skirmish";
       this.combatHeat = Math.max(0, Math.min(1, combatHeat));
+      this.heroActive = !!heroActive;
       this._syncAmbienceVolume();
     }
 
@@ -506,7 +511,7 @@ window.InkIron = window.InkIron || {};
     }
 
     // =========================================================================
-    //  MUSIC SEQUENCER: MENU BOOTCAMP MARCH + 4 UNIQUE MAP SOUNDTRACKS!
+    //  MUSIC SEQUENCER: MENU BOOTCAMP + 4 ADAPTIVE ALL-OUT WARFARE SOUNDTRACKS!
     // =========================================================================
     _scheduleNextBeat() {
       if (!this.playingMusic || (this.mode !== "menu" && this.mode !== "battle")) return;
@@ -514,16 +519,14 @@ window.InkIron = window.InkIron || {};
       let bpm = 114;
       let swing = 0.08;
       if (this.mode === "battle") {
-        const blitzBoost = this.situation === "blitz" ? 12 : (this.combatHeat > 0.45 ? 5 : 0);
-        if (this.mapId === "clocktower") {
-          bpm = 130 + blitzBoost; swing = 0.14; // Brisk Parisian café jazz-march!
-        } else if (this.mapId === "snowforest") {
-          bpm = 92 + blitzBoost;  swing = 0.04; // Creeping snowy forest stealth!
-        } else if (this.mapId === "harbor44") {
-          bpm = 108 + blitzBoost; swing = 0.16; // Smoky 1940s noir harbor swing!
-        } else {
-          bpm = 118 + blitzBoost; swing = 0.08; // Grand Front bridge heroic-goofy march!
-        }
+        swing = 0;
+        const warMode = this.combatHeat > 0.34 || this.situation === "combat" || this.situation === "blitz" || this.situation === "danger" || this.heroActive;
+        const panicBoost = this.situation === "blitz" ? 14 : (this.situation === "danger" ? 8 : (this.heroActive ? 6 : 0));
+        if (this.mapId === "clocktower") bpm = 144;
+        else if (this.mapId === "snowforest") bpm = 116;
+        else if (this.mapId === "harbor44") bpm = 128;
+        else bpm = 136;
+        bpm += panicBoost - (warMode ? 0 : 8);
       }
 
       const eighthMs = (60 / bpm / 2) * 1000;
@@ -532,14 +535,27 @@ window.InkIron = window.InkIron || {};
       if (!this.muted && !this.musicMuted && this.ctx && this.ctx.state === "running") {
         if (this.mode === "menu") {
           this._playMenuBootcampStep(this.step);
-        } else if (this.mapId === "clocktower") {
-          this._playFrenchTownStep(this.step);
-        } else if (this.mapId === "snowforest") {
-          this._playSnowForestStep(this.step);
-        } else if (this.mapId === "harbor44") {
-          this._playNoirHarborStep(this.step);
         } else {
-          this._playGrandFrontStep(this.step);
+          const warMode = this.combatHeat > 0.34 || this.situation === "combat" || this.situation === "blitz" || this.situation === "danger" || this.heroActive;
+          const panic = this.situation === "blitz" || this.situation === "danger";
+          if (this.mapId === "clocktower") this._playUrbanBattleStep(this.step, warMode);
+          else if (this.mapId === "snowforest") this._playArdennesStep(this.step, warMode);
+          else if (this.mapId === "harbor44") this._playHarborRaidStep(this.step, warMode);
+          else this._playGrandFrontWarStep(this.step, warMode);
+
+          // HERO ACTIVE OVERLAY: Fierce boss brass power-chords on bar turns!
+          if (this.heroActive && (this.step % 16 === 0 || this.step % 16 === 12)) {
+            this._playWarHorn(this.step % 16 === 0 ? 220.0 : 261.63, 0.32, 0.09, false);
+            this._playTimpani(55.0, 0.30, 0.18);
+          }
+          // "SE TE QUEMAN LAS PAPAS" OVERLAY (Blitz / HQ Danger): Double-time assault snare + urgent alarm horn!
+          if (panic) {
+            if (this.step % 4 === 2) this._playWarSnare(0.08, false);
+            if (this.step % 16 === 14) this._playWarSnare(0.11, true);
+            if (this.step % 16 === 0 || this.step % 16 === 8) {
+              this._playBrass(this.step % 16 === 0 ? 587.33 : 622.25, 0.16, 0.085, null, 2.8);
+            }
+          }
         }
       }
 
@@ -547,230 +563,266 @@ window.InkIron = window.InkIron || {};
       this.musicTimer = setTimeout(() => this._scheduleNextBeat(), eighthMs * factor);
     }
 
-    // French Musette Accordion reed synth (warm detuned reeds for Plaza del Reloj!)
-    _playAccordion(freq, dur, vol) {
-      const ctx = this.ctx;
-      const out = this._out();
-      const now = ctx.currentTime;
-      const bp = ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = Math.min(2600, freq * 2.4);
-      bp.Q.value = 1.4;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(vol, now + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      bp.connect(g).connect(out);
-      [0.996, 1.004].forEach((det) => {
-        const osc = ctx.createOscillator();
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(freq * det, now);
-        osc.connect(bp);
-        osc.start(now);
-        osc.stop(now + dur + 0.03);
+    // --- WAR ORCHESTRA & MILITARY PERCUSSION SYNTHS ---
+    _playTimpani(freq, dur, vol) {
+      const ctx = this.ctx, out = this._out(), now = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(freq * 1.38, now);
+      o.frequency.exponentialRampToValueAtTime(freq, now + 0.09);
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      o.connect(g).connect(out); o.start(now); o.stop(now + dur + 0.03);
+    }
+
+    _playWarSnare(vol = 0.095, roll = false, delay = 0) {
+      const ctx = this.ctx, out = this._out(), now = ctx.currentTime + delay;
+      const hits = roll ? [0, 0.042, 0.084] : [0];
+      hits.forEach((h, i) => {
+        const t = now + h;
+        const s = ctx.createBufferSource(); s.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2300; bp.Q.value = 1.2;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(vol * (roll ? (0.65 + i * 0.2) : 1), t);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.075);
+        s.connect(bp).connect(g).connect(out); s.start(t); s.stop(t + 0.085);
       });
     }
 
-    // Sneaky cartoon Pizzicato / Woodwind Pluck (for Bosque de Tinta Blanca!)
-    _playPluck(freq, dur, vol, wave = "triangle") {
-      const ctx = this.ctx;
-      const out = this._out();
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const lp = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(freq, now);
-      lp.type = "lowpass";
-      lp.frequency.setValueAtTime(freq * 4.5, now);
-      lp.frequency.exponentialRampToValueAtTime(freq * 1.3, now + dur);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(vol, now + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-      osc.connect(lp).connect(g).connect(out);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
+    _playTom(freq, vol) {
+      const ctx = this.ctx, out = this._out(), now = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "triangle";
+      o.frequency.setValueAtTime(freq * 1.4, now);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.14);
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+      o.connect(g).connect(out); o.start(now); o.stop(now + 0.18);
     }
 
-    // Shimmering icy Celesta / Glockenspiel bell (snowy eerie atmosphere!)
-    _playBell(freq, dur, vol) {
-      const ctx = this.ctx;
-      const out = this._out();
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now);
+    _playAnvil(freq, dur, vol) {
+      const ctx = this.ctx, out = this._out(), now = ctx.currentTime;
+      [1, 1.47, 2.31].forEach((m, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "square"; o.frequency.setValueAtTime(freq * m, now);
+        const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = freq * m; bp.Q.value = 8;
+        g.gain.setValueAtTime(vol / (i + 1), now);
+        g.gain.exponentialRampToValueAtTime(0.0006, now + dur / (i + 1));
+        o.connect(bp).connect(g).connect(out); o.start(now); o.stop(now + dur + 0.02);
+      });
+    }
+
+    _playStringChug(freq, dur, vol) {
+      const ctx = this.ctx, out = this._out(), now = ctx.currentTime;
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      o1.type = "sawtooth"; o2.type = "sawtooth";
+      o1.frequency.setValueAtTime(freq, now);
+      o2.frequency.setValueAtTime(freq * 1.005, now);
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(freq * 5.2, now);
+      lp.frequency.exponentialRampToValueAtTime(freq * 1.9, now + dur);
       g.gain.setValueAtTime(0.001, now);
       g.gain.linearRampToValueAtTime(vol, now + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0006, now + dur);
-      osc.connect(g).connect(out);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      o1.connect(lp); o2.connect(lp); lp.connect(g).connect(out);
+      o1.start(now); o2.start(now); o1.stop(now + dur + 0.02); o2.stop(now + dur + 0.02);
     }
 
-    // Brushed jazz ride / hi-hat (for French City & Noir Harbor!)
-    _playBrush(vol = 0.045, open = false) {
-      const ctx = this.ctx;
+    _playWarHorn(freq, dur, vol, swell = false) {
+      const ctx = this.ctx, out = this._out(), now = ctx.currentTime;
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      o1.type = "sawtooth"; o2.type = "triangle";
+      o1.frequency.setValueAtTime(freq, now);
+      o2.frequency.setValueAtTime(freq * 0.5, now);
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(swell ? freq * 1.8 : freq * 4.2, now);
+      if (swell) lp.frequency.linearRampToValueAtTime(freq * 4.5, now + dur * 0.55);
+      lp.frequency.exponentialRampToValueAtTime(freq * 1.7, now + dur);
+      lp.Q.value = 1.5;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(vol, now + (swell ? dur * 0.25 : 0.02));
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      o1.connect(lp); o2.connect(lp); lp.connect(g).connect(out);
+      o1.start(now); o2.start(now); o1.stop(now + dur + 0.03); o2.stop(now + dur + 0.03);
+    }
+
+    _playClockTick(high, vol) {
+      const ctx = this.ctx, out = this._out(), now = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "triangle"; o.frequency.setValueAtTime(high ? 1680 : 1120, now);
+      g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.0006, now + 0.032);
+      o.connect(g).connect(out); o.start(now); o.stop(now + 0.04);
+    }
+
+    // 1) GRAN FRENTE 1944 — OFENSIVA BLINDADA (D Minor Heroic War March)
+    _playGrandFrontWarStep(s, warMode) {
+      const b = s % 16;
+      const bar = Math.floor(s / 16);
+      if (b === 0 || b === 8) this._playTimpani(73.42, 0.28, warMode ? 0.19 : 0.12);
+      if (warMode && (b === 4 || b === 12)) this._playTimpani(110.00, 0.22, 0.15);
+      if (b === 4 || b === 12) this._playWarSnare(warMode ? 0.088 : 0.048, false);
+      if (warMode && (b === 2 || b === 6 || b === 10 || b === 14)) this._playWarSnare(0.048, false);
+      if (b === 15) this._playWarSnare(warMode ? 0.085 : 0.045, true);
+
+      const r = [146.83, 146.83, 116.54, 130.81][bar];
+      if (warMode || b % 2 === 0) {
+        const accent = (b === 0 || b === 6 || b === 12) ? 1.25 : 0.78;
+        this._playStringChug(r, 0.16, (warMode ? 0.088 : 0.058) * accent);
+      }
+      const horn = {
+        0: [293.66, 0.34], 4: [349.23, 0.22], 6: [392.00, 0.24], 8: [440.00, 0.45],
+        12: [392.00, 0.22], 14: [349.23, 0.22],
+        16: [293.66, 0.34], 20: [440.00, 0.24], 22: [523.25, 0.24], 24: [587.33, 0.48],
+        28: [523.25, 0.24], 30: [440.00, 0.22],
+        32: [466.16, 0.36], 36: [440.00, 0.22], 38: [392.00, 0.24], 40: [349.23, 0.42],
+        48: [392.00, 0.28], 52: [440.00, 0.28], 56: [466.16, 0.32], 60: [440.00, 0.42]
+      };
+      if (horn[s]) {
+        if (warMode) {
+          this._playWarHorn(horn[s][0], horn[s][1], 0.098, false);
+          if (s === 8 || s === 24 || s === 56) this._playWarHorn(horn[s][0] * 1.25, horn[s][1], 0.055, false);
+        } else if (s === 0 || s === 16 || s === 32 || s === 48) {
+          this._playWarHorn(horn[s][0] * 0.5, 0.55, 0.068, true);
+        }
+      }
+    }
+
+    // 2) PLAZA DEL RELOJ (CIUDAD) — COMBATE URBANO (C Minor Urgent Action)
+    _playUrbanBattleStep(s, warMode) {
+      const b = s % 16;
+      const bar = Math.floor(s / 16);
+      if (b % 2 === 0) this._playClockTick(b % 4 === 0, warMode ? 0.048 : 0.062);
+      if (b === 0 || b === 6 || b === 10) this._playTimpani(65.41, 0.22, warMode ? 0.18 : 0.10);
+      if (warMode && (b === 4 || b === 12)) this._playWarSnare(0.085, false);
+      if (warMode && b === 14) this._playWarSnare(0.07, true);
+
+      const pat = [
+        [130.81, 155.56, 196.00, 155.56],
+        [130.81, 155.56, 207.65, 196.00],
+        [103.83, 130.81, 155.56, 196.00],
+        [98.00,  123.47, 146.83, 196.00]
+      ][bar];
+      if (warMode || b % 2 === 0) {
+        this._playStringChug(pat[Math.floor((b % 8) / 2)], 0.13, warMode ? 0.085 : 0.055);
+      }
+      const lead = {
+        0: [523.25, 0.20], 2: [493.88, 0.16], 4: [523.25, 0.24], 7: [392.00, 0.22],
+        10: [415.30, 0.22], 12: [392.00, 0.30],
+        16: [523.25, 0.20], 18: [587.33, 0.18], 20: [622.25, 0.28], 24: [587.33, 0.22], 28: [523.25, 0.28],
+        32: [622.25, 0.24], 36: [587.33, 0.22], 40: [523.25, 0.24], 44: [466.16, 0.28],
+        48: [493.88, 0.24], 52: [523.25, 0.20], 54: [587.33, 0.20], 56: [622.25, 0.28], 60: [587.33, 0.34]
+      };
+      if (lead[s] && (warMode || s % 8 === 0)) {
+        this._playWarHorn(lead[s][0], lead[s][1], warMode ? 0.09 : 0.052, !warMode);
+      }
+    }
+
+    // 3) BOSQUE DE TINTA BLANCA — EMBOSCADA EN LAS ARDENAS (E Minor Tense Winter Front)
+    _playArdennesStep(s, warMode) {
+      const b = s % 16;
+      const bar = Math.floor(s / 16);
+      if (b === 0 || b === 3 || (warMode && (b === 8 || b === 11))) {
+        this._playTimpani(b === 3 || b === 11 ? 82.41 : 61.74, 0.34, warMode ? 0.19 : 0.13);
+      }
+      if (warMode && (b === 4 || b === 12)) this._playWarSnare(0.082, false);
+      if (warMode && b === 15) this._playWarSnare(0.072, true);
+
+      const f = [82.41, 130.81, 110.00, 123.47][bar];
+      if (b % 2 === 0) this._playStringChug(f * (b % 4 === 2 ? 1.5 : 1), 0.22, warMode ? 0.09 : 0.062);
+
+      const horns = {
+        0: [329.63, 0.65], 8: [392.00, 0.45], 12: [369.99, 0.40],
+        16: [329.63, 0.55], 24: [493.88, 0.55], 28: [440.00, 0.42],
+        32: [392.00, 0.50], 40: [329.63, 0.45], 44: [369.99, 0.40],
+        48: [392.00, 0.45], 52: [493.88, 0.45], 56: [466.16, 0.55]
+      };
+      if (horns[s]) this._playWarHorn(horns[s][0], horns[s][1], warMode ? 0.10 : 0.065, true);
+      if (b === 0) this._playClockTick(true, 0.028);
+    }
+
+    // 4) MUELLE 44 NOCTURNO — ASALTO COMANDO DE MEDIANOCHE (A Minor Raid)
+    _playHarborRaidStep(s, warMode) {
+      const b = s % 16;
+      const bar = Math.floor(s / 16);
+      if (b === 0 || b === 8) this._playTimpani(55.0, 0.26, warMode ? 0.19 : 0.12);
+      if (b === 2 || b === 6 || b === 10 || b === 14) this._playTom(b === 6 || b === 14 ? 115 : 145, warMode ? 0.105 : 0.062);
+      if (b === 4 || b === 12) this._playAnvil(520, 0.24, warMode ? 0.058 : 0.035);
+      if (warMode && (b === 4 || b === 12)) this._playWarSnare(0.082, false);
+      if (warMode && b === 15) this._playWarSnare(0.075, true);
+
+      const riffs = [
+        [110.00, 110.00, 130.81, 146.83],
+        [110.00, 110.00, 155.56, 146.83],
+        [87.31,  87.31,  110.00, 130.81],
+        [82.41,  98.00,  110.00, 123.47]
+      ][bar];
+      if (b % 2 === 0) this._playStringChug(riffs[Math.floor((b % 8) / 2)], 0.16, warMode ? 0.095 : 0.064);
+
+      const raid = {
+        0: [440.00, 0.24], 6: [523.25, 0.24], 12: [493.88, 0.30],
+        16: [440.00, 0.24], 22: [587.33, 0.24], 26: [622.25, 0.20], 28: [587.33, 0.30],
+        32: [523.25, 0.28], 38: [440.00, 0.24], 44: [392.00, 0.28],
+        48: [415.30, 0.26], 54: [493.88, 0.26], 58: [523.25, 0.22], 60: [440.00, 0.38]
+      };
+      if (raid[s] && (warMode || s % 16 === 0)) {
+        this._playWarHorn(raid[s][0], raid[s][1], warMode ? 0.098 : 0.058, false);
+      }
+    }
+
+    // =========================================================================
+    //  1940s RADIO NEWSREEL "EXTRA! EXTRA!" TELEGRAPH + FANFARE + ANNOUNCER!
+    // =========================================================================
+    playExtraNewsreel(headline) {
+      if (this.muted) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
       const out = this._out();
       const now = ctx.currentTime;
-      const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const hp = ctx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 5200;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(vol, now);
-      g.gain.exponentialRampToValueAtTime(0.0008, now + (open ? 0.14 : 0.05));
-      src.connect(hp).connect(g).connect(out);
-      src.start(now);
-      src.stop(now + (open ? 0.15 : 0.06));
-    }
 
-    // 1) GRAN FRENTE 1944 (Río y Puentes): Heroic-Goofy Bridge Troop March (C Major / Mixolydian)
-    _playGrandFrontStep(s) {
-      const b = s % 16;
-      const hot = this.combatHeat > 0.38 || this.situation === "blitz";
-      if (b === 0 || b === 4 || b === 8 || b === 12) this._playKick(hot ? 0.14 : 0.10);
-      if (b === 2 || b === 6 || b === 10 || b === 14) this._playSnare(hot ? 0.075 : 0.05, true);
-      if (hot && (b === 7 || b === 15)) this._playSnare(0.055, true, 0.045);
+      // 1) Urgent 1940s Morse telegraph / teletype bursts (dit-dit-dah-dit-dit!)
+      [0, 0.075, 0.15, 0.28, 0.355].forEach((off, idx) => {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(1080, now + off);
+        const dur = idx === 2 ? 0.10 : 0.05;
+        g.gain.setValueAtTime(0.085, now + off);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + off + dur);
+        osc.connect(g).connect(out);
+        osc.start(now + off); osc.stop(now + off + dur + 0.01);
+      });
 
-      const tuba = {
-        0: 130.81, 4: 98.00, 8: 130.81, 12: 110.00,
-        16: 130.81, 20: 98.00, 24: 116.54, 28: 98.00,
-        32: 174.61, 36: 130.81, 40: 146.83, 44: 98.00,
-        48: 130.81, 52: 116.54, 56: 110.00, 60: 98.00
-      };
-      if (tuba[s]) this._playTuba(tuba[s], 0.24, 0.145);
+      // 2) Iconic 1940s Fox Movietone Newsreel Brass Fanfare (ta-da-da-DAAA!)
+      this._playBrass(349.23, 0.12, 0.15, null, 2.2, 0.42);
+      this._playBrass(466.16, 0.12, 0.16, null, 2.2, 0.54);
+      this._playBrass(587.33, 0.12, 0.17, null, 2.2, 0.66);
+      this._playBrass(698.46, 0.42, 0.19, null, 2.0, 0.78);
+      this._playTimpani(116.54, 0.45, 0.22);
 
-      // Whistling-march inspired heroic brass with goofy cartoon slide bends!
-      const lead = {
-        0: [523.25, 0.20], 2: [659.25, 0.16], 4: [783.99, 0.24], 7: [659.25, 0.14],
-        8: [587.33, 0.18], 10: [659.25, 0.16], 12: [523.25, 0.30, 493.88, 3.2],
-        16: [523.25, 0.16], 18: [587.33, 0.16], 20: [659.25, 0.20], 22: [698.46, 0.16],
-        24: [783.99, 0.22], 26: [698.46, 0.15], 28: [587.33, 0.34, 554.37, 3.5],
-        32: [698.46, 0.20], 34: [783.99, 0.16], 36: [880.00, 0.22], 38: [783.99, 0.16],
-        40: [659.25, 0.18], 42: [587.33, 0.16], 44: [523.25, 0.24],
-        48: [587.33, 0.16], 50: [659.25, 0.16], 52: [698.46, 0.18], 54: [783.99, 0.16],
-        56: [659.25, 0.20], 58: [587.33, 0.16], 60: [523.25, 0.36, 554.37, 3.0]
-      };
-      if (lead[s]) this._playBrass(lead[s][0], lead[s][1], 0.105, lead[s][2] || null, lead[s][3] || 2.4);
-      // Cheeky marching piccolo fife chirp on phrase turns
-      if (s === 14 || s === 46) this._playBell(1046.5, 0.14, 0.045);
-      if (s === 15 || s === 47) this._playBell(1318.5, 0.16, 0.045);
-    }
-
-    // 2) PLAZA DEL RELOJ (Pueblo Francés): Lively French Accordion Café-Swing Under Fire!
-    _playFrenchTownStep(s) {
-      const b = s % 16;
-      const hot = this.combatHeat > 0.38 || this.situation === "blitz";
-      if (b === 0 || b === 4 || b === 8 || b === 12) this._playKick(0.10);
-      if (b === 2 || b === 6 || b === 10 || b === 14) this._playBrush(hot ? 0.06 : 0.042, b === 6 || b === 14);
-      if (hot && (b === 4 || b === 12)) this._playSnare(0.055, true);
-
-      // Bouncing Parisian gypsy-jazz upright bass (D minor -> F major -> A7!)
-      const bass = {
-        0: 146.83, 4: 110.00, 8: 146.83, 12: 130.81,
-        16: 116.54, 20: 146.83, 24: 110.00, 28: 98.00,
-        32: 174.61, 36: 130.81, 40: 146.83, 44: 110.00,
-        48: 116.54, 52: 110.00, 56: 98.00, 60: 110.00
-      };
-      if (bass[s]) this._playPluck(bass[s], 0.24, 0.16, "triangle");
-
-      // Jaunty French Musette Accordion melody (fast, bustling city energy!)
-      const acc = {
-        0: [587.33, 0.15], 2: [659.25, 0.13], 3: [698.46, 0.13], 4: [880.00, 0.22],
-        6: [698.46, 0.15], 8: [659.25, 0.16], 10: [587.33, 0.15], 12: [554.37, 0.24],
-        16: [587.33, 0.15], 18: [698.46, 0.15], 20: [783.99, 0.20], 22: [698.46, 0.14],
-        24: [659.25, 0.18], 26: [587.33, 0.14], 28: [440.00, 0.26],
-        32: [698.46, 0.18], 34: [783.99, 0.14], 36: [880.00, 0.22], 38: [932.33, 0.14],
-        40: [880.00, 0.16], 42: [783.99, 0.14], 44: [698.46, 0.22],
-        48: [659.25, 0.15], 50: [698.46, 0.14], 52: [587.33, 0.18], 54: [554.37, 0.14],
-        56: [440.00, 0.18], 58: [554.37, 0.14], 60: [587.33, 0.30]
-      };
-      if (acc[s]) this._playAccordion(acc[s][0], acc[s][1], 0.088);
-
-      // Playful goofy muted-trumpet Parisian horn replies!
-      if (s === 14) this._playBrass(440.00, 0.20, 0.095, 466.16, 3.8);
-      if (s === 30) this._playBrass(554.37, 0.24, 0.095, 587.33, 3.6);
-      if (s === 46) this._playBrass(659.25, 0.20, 0.095, 622.25, 3.6);
-      if (s === 62) this._playBrass(587.33, 0.22, 0.095, 659.25, 3.2);
-    }
-
-    // 3) BOSQUE DE TINTA BLANCA (Lago Helado): Calm, Creepy-Goofy Snowy Stealth! (E Harmonic Minor)
-    _playSnowForestStep(s) {
-      const b = s % 16;
-      const hot = this.combatHeat > 0.42 || this.situation === "blitz";
-      // Subtle heartbeat timpani in calm snow; tense military drum in combat
-      if (b === 0 || (hot && b === 8)) this._playKick(hot ? 0.12 : 0.075);
-      if (hot && (b === 4 || b === 12)) this._playSnare(0.045, false);
-
-      // Sneaky tiptoe bassoon/tuba stealth walk
-      const stealthBass = {
-        0: 82.41, 4: 98.00, 8: 110.00, 12: 123.47,
-        16: 82.41, 20: 98.00, 24: 116.54, 28: 110.00,
-        32: 98.00, 36: 123.47, 40: 130.81, 44: 123.47,
-        48: 110.00, 52: 98.00, 56: 92.50, 60: 82.41
-      };
-      if (stealthBass[s]) this._playTuba(stealthBass[s], 0.22, 0.12);
-
-      // Classic 1930s cartoon tiptoe pizzicato strings (spooky trees + playful creep!)
-      const pizz = {
-        0: 329.63, 2: 349.23, 4: 392.00, 6: 329.63,
-        8: 493.88, 12: 466.16, 14: 392.00,
-        16: 329.63, 18: 392.00, 20: 493.88, 22: 523.25,
-        24: 493.88, 28: 440.00,
-        32: 392.00, 34: 440.00, 36: 493.88, 38: 523.25,
-        40: 587.33, 42: 523.25, 44: 493.88,
-        48: 440.00, 50: 392.00, 52: 369.99, 54: 329.63,
-        56: 311.13, 60: 329.63
-      };
-      if (pizz[s]) this._playPluck(pizz[s], 0.16, 0.095, "triangle");
-
-      // Eerie icy winter celesta bells echoing through the snowy pines
-      if (s === 8 || s === 40) this._playBell(987.77, 0.75, 0.055);
-      if (s === 24 || s === 56) this._playBell(1244.51, 0.75, 0.050);
-      if (s === 60) this._playBell(1318.51, 0.90, 0.055);
-
-      // Goofy "uh-oh, something in the snow!" muted trombone slide!
-      if (s === 12) this._playBrass(246.94, 0.34, 0.085, 220.00, 4.0);
-      if (s === 28) this._playBrass(233.08, 0.36, 0.085, 207.65, 4.0);
-      if (s === 58) this._playBrass(246.94, 0.32, 0.085, 261.63, 3.6);
-    }
-
-    // 4) MUELLE 44 NOCTURNO (Barcos y Rieles): Smoky 1940s Noir Detective Swing (A Minor Blues!)
-    _playNoirHarborStep(s) {
-      const b = s % 16;
-      const hot = this.combatHeat > 0.38 || this.situation === "blitz";
-      if (b === 0 || b === 8) this._playKick(0.11);
-      if (b === 0 || b === 4 || b === 6 || b === 8 || b === 12 || b === 14) {
-        this._playBrush(b === 6 || b === 14 ? 0.052 : 0.036, b === 6 || b === 14);
-      }
-      if (hot && (b === 4 || b === 12)) this._playSnare(0.055, false);
-
-      // Slinky walking noir double-bass (A minor blues)
-      const walk = {
-        0: 110.00, 4: 130.81, 8: 146.83, 12: 155.56,
-        16: 164.81, 20: 146.83, 24: 130.81, 28: 123.47,
-        32: 146.83, 36: 164.81, 40: 174.61, 44: 164.81,
-        48: 110.00, 52: 130.81, 56: 164.81, 60: 103.83
-      };
-      if (walk[s]) this._playPluck(walk[s], 0.28, 0.165, "sawtooth");
-
-      // Sly muted noir trumpet / saxophone melody with cheeky cartoon wah-bends!
-      const noir = {
-        0: [440.00, 0.24], 3: [523.25, 0.18], 6: [587.33, 0.24],
-        10: [622.25, 0.22, 587.33, 4.2], 12: [523.25, 0.28],
-        18: [440.00, 0.20], 20: [392.00, 0.18], 24: [440.00, 0.36, 415.30, 3.8],
-        32: [587.33, 0.24], 35: [659.25, 0.18], 38: [698.46, 0.22],
-        42: [659.25, 0.24, 622.25, 4.0], 44: [587.33, 0.26],
-        48: [523.25, 0.20], 51: [440.00, 0.18], 54: [392.00, 0.18],
-        56: [329.63, 0.24], 60: [440.00, 0.42, 466.16, 3.6]
-      };
-      if (noir[s]) this._playBrass(noir[s][0], noir[s][1], 0.095, noir[s][2] || null, noir[s][3] || 3.4);
-
-      // Subtle smoky dock vibraphone accent on bar 1 & 3
-      if (s === 0 || s === 32) this._playBell(659.25, 0.55, 0.032);
+      // 3) Vintage 1940s Radio Announcer voice via Web Speech API (Spanish newsreel cadence!)
+      try {
+        if ("speechSynthesis" in window && headline) {
+          window.speechSynthesis.cancel();
+          const clean = String(headline).replace(/[¡!⭐🔥🎯⚙️📰📻]/g, "").trim();
+          const utt = new SpeechSynthesisUtterance(`¡Extra, extra! ${clean}`);
+          utt.lang = "es-MX";
+          utt.rate = 1.22;  // Snappy 1940s radio broadcaster speed!
+          utt.pitch = 0.94;
+          utt.volume = 0.92;
+          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+          const esVoice = voices.find(v => /es[-_](MX|US|419|ES)/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang));
+          if (esVoice) utt.voice = esVoice;
+          setTimeout(() => {
+            if (!this.muted) {
+              try {
+                this._playDistantRadioCrackle(ctx.currentTime);
+                window.speechSynthesis.speak(utt);
+              } catch (_) {}
+            }
+          }, 520);
+        }
+      } catch (_) {}
     }
 
     _playBrass(freq, dur, vol, bendTo = null, muteQ = 2.4, delay = 0) {

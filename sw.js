@@ -1,4 +1,4 @@
-const CACHE_NAME = "ink-iron-v13";
+const CACHE_NAME = "ink-iron-v14";
 const ASSETS = [
   "/",
   "/index.html",

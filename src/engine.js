@@ -978,7 +978,8 @@ window.InkIron = window.InkIron || {};
       } else if (heat > 0.32) {
         situation = "combat";
       }
-      return { situation, combatHeat: heat };
+      const heroActive = this.commanders.some(c => c.alive && !!c.heroId);
+      return { situation, combatHeat: heat, heroActive };
     }
 
     _updateMatchPhases(dt) {
