@@ -1003,11 +1003,16 @@ class ServerMatchEngine:
 
         fac = cmd["fac"]
         w_lv = cmd["up"]["w"]
-        dmg_mult = 1.0 + 0.22 * w_lv
-        rate_mult = (0.68 if cmd["buffTimer"] > 0 else 1.0) * (1.0 - 0.08 * w_lv)
+        only_ally_humans = any(not c["isBot"] for c in self.commanders if c["team"] == "ally") and not any(not c["isBot"] for c in self.commanders if c["team"] == "enemy")
+        is_hostile_bot = cmd["isBot"] and (cmd["team"] == "enemy" if only_ally_humans else True)
+        bot_dmg = (0.68 if self.difficulty == "easy" else (0.86 if self.difficulty == "normal" else 1.0)) if is_hostile_bot else 1.0
+        bot_rate = (1.65 if self.difficulty == "easy" else (1.20 if self.difficulty == "normal" else 1.0)) if is_hostile_bot else 1.0
+        bot_wobble = (0.22 if self.difficulty == "easy" else (0.10 if self.difficulty == "normal" else 0.02)) if is_hostile_bot else 0.0
+        dmg_mult = (1.0 + 0.22 * w_lv) * bot_dmg
+        rate_mult = (0.68 if cmd["buffTimer"] > 0 else 1.0) * (1.0 - 0.08 * w_lv) * bot_rate
         cmd["fireCd"] = max(0.08, fac["fireRate"] * rate_mult)
         for _ in range(fac["bulletCount"]):
-            a = cmd["angle"] + (random.random() - 0.5) * fac["bulletSpread"] * 2
+            a = cmd["angle"] + (random.random() - 0.5) * (fac["bulletSpread"] + bot_wobble) * 2
             self.projectiles.append({
                 "team": cmd["team"], "ownerCmd": cmd,
                 "x": cmd["x"] + math.cos(cmd["angle"]) * 20, "y": cmd["y"] + math.sin(cmd["angle"]) * 20,
@@ -1148,6 +1153,15 @@ class ServerMatchEngine:
         if drop:
             ai["goalX"], ai["goalY"] = drop["x"], drop["y"]
             return
+
+        only_ally_humans = any(not c["isBot"] for c in self.commanders if c["team"] == "ally") and not any(not c["isBot"] for c in self.commanders if c["team"] == "enemy")
+        if only_ally_humans and team == "enemy":
+            grace = 16.0 if self.difficulty == "easy" else (7.0 if self.difficulty == "normal" else 0.0)
+            if self.time < grace:
+                home = next((s for s in self.sectors if s["owner"] == team), None)
+                if home:
+                    ai["goalX"], ai["goalY"] = home["x"] + (random.random() - 0.5) * 90, home["y"] + (random.random() - 0.5) * 90
+                    return
 
         best_s, best_sc = None, 1e9
         for sec in self.sectors:
@@ -1555,7 +1569,13 @@ class ServerMatchEngine:
     def _damage_hq(self, hq: dict, dmg: float, attacker: str, anti: bool):
         sh = self.has_active_shield(hq["team"])
         mult = (0.55 if anti else 0.28) if sh else 1.0
+        prev_r = hq["hp"] / hq["maxHp"]
         hq["hp"] = max(0.0, hq["hp"] - dmg * mult)
+        new_r = hq["hp"] / hq["maxHp"]
+        if prev_r > 0.50 >= new_r > 0:
+            self._push_news(f"EXTRA|¡ALERTA! ¡HQ {TEAMS[hq['team']]['name'].upper()} AL 50%!|Las defensas tiemblan bajo fuego pesado.")
+        elif prev_r > 0.25 >= new_r > 0:
+            self._push_news(f"EXTRA|¡EMERGENCIA! ¡HQ {TEAMS[hq['team']]['name'].upper()} CRÍTICO!|¡A un paso de la demolición total!")
         if hq["hp"] <= 0 and not self.game_over:
             self._push_event("boom", hq["x"], hq["y"], r=100)
             self._finish(attacker, f"¡{TEAMS[attacker]['name']} demolió el Cuartel General de {TEAMS[hq['team']]['name']}!")

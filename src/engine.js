@@ -1091,8 +1091,12 @@ window.InkIron = window.InkIron || {};
         let r = this.incomeRate[cmd.team];
         if (cmd.heroId) r *= 0.5;
         if (cmd.isBot) {
-          if (this.difficulty === "easy") r *= 0.78;
-          if (this.difficulty === "hard") r *= 1.2;
+          const isHostileBot = cmd.team !== this.getLocalTeam();
+          if (isHostileBot) {
+            if (this.difficulty === "easy") r *= 0.60;
+            else if (this.difficulty === "normal") r *= 0.86;
+            else if (this.difficulty === "hard") r *= 1.15;
+          }
         }
         cmd.bolts += r * dt;
       }
@@ -1102,14 +1106,14 @@ window.InkIron = window.InkIron || {};
         if (this.dominationTeam !== "ally") {
           this.dominationTeam = "ally";
           this.dominationTimer = 0;
-          this.onNews(`¡DOMINACIÓN AZUL! Mantener ${domTarget} sectores por ${ns.WORLD.dominationHoldSec}s para ganar.`);
+          this.onNews(`EXTRA|¡DOMINACIÓN DEL EQUIPO AZUL!|Mantener ${domTarget} sectores por ${ns.WORLD.dominationHoldSec}s para ganar la guerra.`);
         }
         this.dominationTimer += dt;
       } else if (enemySecCount >= domTarget) {
         if (this.dominationTeam !== "enemy") {
           this.dominationTeam = "enemy";
           this.dominationTimer = 0;
-          this.onNews(`¡DOMINACIÓN ROJA! ¡Recupera territorio antes de ${ns.WORLD.dominationHoldSec}s!`);
+          this.onNews(`EXTRA|¡DOMINACIÓN DEL EQUIPO ROJO!|¡Recupera territorio antes de ${ns.WORLD.dominationHoldSec}s!`);
         }
         this.dominationTimer += dt;
       } else {
@@ -1364,13 +1368,17 @@ window.InkIron = window.InkIron || {};
 
       const st = cmd.faction.stats;
       const wLv = (cmd.up && cmd.up.w) || 0;
-      const dmgMult = 1 + 0.22 * wLv;
-      const rateMult = (cmd.buffTimer > 0 ? 0.68 : 1.0) * (1 - 0.08 * wLv);
+      const isHostileBot = cmd.isBot && cmd.team !== this.getLocalTeam();
+      const botDmgScale = isHostileBot ? (this.difficulty === "easy" ? 0.68 : this.difficulty === "normal" ? 0.86 : 1.0) : 1.0;
+      const botRateScale = isHostileBot ? (this.difficulty === "easy" ? 1.65 : this.difficulty === "normal" ? 1.20 : 1.0) : 1.0;
+      const botAimWobble = isHostileBot ? (this.difficulty === "easy" ? 0.22 : this.difficulty === "normal" ? 0.10 : 0.02) : 0;
+      const dmgMult = (1 + 0.22 * wLv) * botDmgScale;
+      const rateMult = (cmd.buffTimer > 0 ? 0.68 : 1.0) * (1 - 0.08 * wLv) * botRateScale;
       cmd.fireCd = Math.max(0.08, st.fireRate * rateMult);
       cmd.recoil = 1.0;
 
       for (let i = 0; i < st.bulletCount; i++) {
-        const spread = (Math.random() - 0.5) * st.bulletSpread * 2;
+        const spread = (Math.random() - 0.5) * (st.bulletSpread + botAimWobble) * 2;
         const a = cmd.angle + spread;
         this.projectiles.push({
           id: this._id(),
@@ -1417,7 +1425,8 @@ window.InkIron = window.InkIron || {};
       }
 
       const dGoal = dist(cmd.x, cmd.y, ai.goalX, ai.goalY);
-      let spd = cmd.speed * (this.difficulty === "easy" ? 0.85 : this.difficulty === "hard" ? 1.05 : 0.95);
+      const isHostileBot = cmd.team !== this.getLocalTeam();
+      let spd = cmd.speed * (isHostileBot ? (this.difficulty === "easy" ? 0.74 : this.difficulty === "normal" ? 0.90 : 1.05) : 0.98);
       if (cmd.buffTimer > 0) spd *= 1.4;
       if (this.blitzTriggered) spd *= 1.18;
       if (cmd.slowTimer > 0) spd *= 0.72;
@@ -1546,6 +1555,18 @@ window.InkIron = window.InkIron || {};
         ai.goalX = drop.x;
         ai.goalY = drop.y;
         return;
+      }
+
+      // Opening grace period for enemy bots on Recluta/Veterano so they don't bum-rush at second 0!
+      const isHostileBot = team !== this.getLocalTeam();
+      const graceSec = isHostileBot ? (this.difficulty === "easy" ? 16 : this.difficulty === "normal" ? 7 : 0) : 0;
+      if (this.time < graceSec) {
+        const homeSec = this.sectors.find(s => s.owner === team);
+        if (homeSec) {
+          ai.goalX = homeSec.x + (Math.random() - 0.5) * 90;
+          ai.goalY = homeSec.y + (Math.random() - 0.5) * 90;
+          return;
+        }
       }
 
       // 5. Capture nearest sector matching lane role
@@ -2109,19 +2130,28 @@ window.InkIron = window.InkIron || {};
         ns.Audio.playExplosion(true);
         this.shake = 12;
         const stillUp = this.hasActiveShield(sn.team);
-        this.onNews(stillUp
-          ? `¡Cayó un Escudo del HQ de ${ns.TEAMS[sn.team].name}!`
-          : `¡ESCUDO DEL HQ DE ${ns.TEAMS[sn.team].name.toUpperCase()} CAÍDO!`);
+        if (stillUp) {
+          this.onNews(`¡Cayó un Escudo del HQ de ${ns.TEAMS[sn.team].name}!`);
+        } else {
+          this.onNews(`EXTRA|¡ESCUDO DEL HQ ${ns.TEAMS[sn.team].name.toUpperCase()} CAÍDO!|El Cuartel General queda expuesto al ataque directo.`);
+        }
       }
     }
 
     _damageHQ(hq, dmg, attackerTeam, antiArmor) {
       const shielded = this.hasActiveShield(hq.team);
       const mult = shielded ? (antiArmor ? 0.55 : 0.28) : 1.0;
+      const prevRatio = hq.hp / hq.maxHp;
       hq.hp = Math.max(0, hq.hp - dmg * mult);
+      const newRatio = hq.hp / hq.maxHp;
       hq.hitFlash = 1;
       this.combatHeat = Math.min(1, this.combatHeat + 0.14);
       if (hq.team === this.getLocalTeam()) this.dangerTimer = Math.max(this.dangerTimer, 6.0);
+      if (prevRatio > 0.50 && newRatio <= 0.50 && newRatio > 0) {
+        this.onNews(`EXTRA|¡ALERTA! ¡HQ ${ns.TEAMS[hq.team].name.toUpperCase()} AL 50%!|Las defensas tiemblan bajo fuego pesado.`);
+      } else if (prevRatio > 0.25 && newRatio <= 0.25 && newRatio > 0) {
+        this.onNews(`EXTRA|¡EMERGENCIA! ¡HQ ${ns.TEAMS[hq.team].name.toUpperCase()} CRÍTICO!|¡A un paso de la demolición total!`);
+      }
       if (hq.hp <= 0 && !this.gameOver) {
         this._spawnExplosion(hq.x, hq.y, 110);
         ns.Audio.playExplosion(true);

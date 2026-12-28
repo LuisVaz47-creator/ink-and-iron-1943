@@ -56,6 +56,16 @@ window.InkIron = window.InkIron || {};
       if (this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
+      // Pre-warm Web Speech API on user gesture so Chrome/Android/iOS never block the 1940s announcer!
+      if (!this._ttsWarmed && "speechSynthesis" in window) {
+        this._ttsWarmed = true;
+        try {
+          window.speechSynthesis.getVoices();
+          const warm = new SpeechSynthesisUtterance("");
+          warm.volume = 0;
+          window.speechSynthesis.speak(warm);
+        } catch (_) {}
+      }
       if (this.mode === "battle" && this.ambienceNodes.length === 0) {
         this._startAmbience(this.mapId);
       }
@@ -781,46 +791,42 @@ window.InkIron = window.InkIron || {};
       const out = this._out();
       const now = ctx.currentTime;
 
-      // 1) Urgent 1940s Morse telegraph / teletype bursts (dit-dit-dah-dit-dit!)
+      // 1) Punchy 1940s Morse telegraph / teletype bursts (dit-dit-dah-dit-dit!)
       [0, 0.075, 0.15, 0.28, 0.355].forEach((off, idx) => {
         const osc = ctx.createOscillator(), g = ctx.createGain();
         osc.type = "sine";
-        osc.frequency.setValueAtTime(1080, now + off);
-        const dur = idx === 2 ? 0.10 : 0.05;
-        g.gain.setValueAtTime(0.085, now + off);
+        osc.frequency.setValueAtTime(1140, now + off);
+        const dur = idx === 2 ? 0.10 : 0.055;
+        g.gain.setValueAtTime(0.14, now + off);
         g.gain.exponentialRampToValueAtTime(0.0008, now + off + dur);
         osc.connect(g).connect(out);
         osc.start(now + off); osc.stop(now + off + dur + 0.01);
       });
 
-      // 2) Iconic 1940s Fox Movietone Newsreel Brass Fanfare (ta-da-da-DAAA!)
-      this._playBrass(349.23, 0.12, 0.15, null, 2.2, 0.42);
-      this._playBrass(466.16, 0.12, 0.16, null, 2.2, 0.54);
-      this._playBrass(587.33, 0.12, 0.17, null, 2.2, 0.66);
-      this._playBrass(698.46, 0.42, 0.19, null, 2.0, 0.78);
-      this._playTimpani(116.54, 0.45, 0.22);
+      // 2) Loud, iconic 1940s Fox Movietone Newsreel Brass Fanfare (ta-da-da-DAAA!)
+      this._playBrass(349.23, 0.12, 0.22, null, 2.0, 0.40);
+      this._playBrass(466.16, 0.12, 0.24, null, 2.0, 0.52);
+      this._playBrass(587.33, 0.12, 0.25, null, 2.0, 0.64);
+      this._playBrass(698.46, 0.46, 0.27, null, 1.9, 0.76);
+      this._playTimpani(116.54, 0.48, 0.28);
+      this._playDistantRadioCrackle(now + 0.38);
 
-      // 3) Vintage 1940s Radio Announcer voice via Web Speech API (Spanish newsreel cadence!)
+      // 3) Vintage 1940s Radio Announcer voice (synchronous + strong ref prevents Chrome silent GC bug!)
       try {
         if ("speechSynthesis" in window && headline) {
           window.speechSynthesis.cancel();
-          const clean = String(headline).replace(/[¡!⭐🔥🎯⚙️📰📻]/g, "").trim();
+          window.speechSynthesis.resume();
+          const clean = String(headline).replace(/[¡!⭐🔥🎯⚙️📰📻·]/g, " ").replace(/\s+/g, " ").trim();
           const utt = new SpeechSynthesisUtterance(`¡Extra, extra! ${clean}`);
           utt.lang = "es-MX";
-          utt.rate = 1.22;  // Snappy 1940s radio broadcaster speed!
+          utt.rate = 1.18;
           utt.pitch = 0.94;
-          utt.volume = 0.92;
+          utt.volume = 1.0;
           const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
           const esVoice = voices.find(v => /es[-_](MX|US|419|ES)/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang));
           if (esVoice) utt.voice = esVoice;
-          setTimeout(() => {
-            if (!this.muted) {
-              try {
-                this._playDistantRadioCrackle(ctx.currentTime);
-                window.speechSynthesis.speak(utt);
-              } catch (_) {}
-            }
-          }, 520);
+          this._currentUtterance = utt; // Strong reference avoids Chrome mid-speech GC!
+          window.speechSynthesis.speak(utt);
         }
       } catch (_) {}
     }
