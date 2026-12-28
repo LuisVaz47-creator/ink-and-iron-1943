@@ -162,7 +162,7 @@ window.InkIron = window.InkIron || {};
       g.save();
       if (kind === "grandriver") {
         // Meandering ink-blue WWII river cutting North->South with central Island!
-        g.fillStyle = "#9fb7c4";
+        g.fillStyle = "#6c93a8";
         g.strokeStyle = INK;
         g.lineWidth = 5;
         g.beginPath();
@@ -173,13 +173,21 @@ window.InkIron = window.InkIron || {};
         g.closePath();
         g.fill();
         g.stroke();
-        // Water ripple ink lines
-        g.strokeStyle = "rgba(23,21,18,0.22)";
-        g.lineWidth = 2;
+        // Water shimmer & foam ink lines
+        g.strokeStyle = "rgba(255,255,255,0.28)";
+        g.lineWidth = 2.4;
         for (let y = 70; y < H; y += 95) {
           g.beginPath();
           g.moveTo(W * 0.5 - 75, y);
           g.quadraticCurveTo(W * 0.5, y + 12, W * 0.5 + 75, y);
+          g.stroke();
+        }
+        g.strokeStyle = "rgba(23,21,18,0.22)";
+        g.lineWidth = 1.8;
+        for (let y = 112; y < H; y += 95) {
+          g.beginPath();
+          g.moveTo(W * 0.5 - 55, y);
+          g.quadraticCurveTo(W * 0.5, y - 9, W * 0.5 + 55, y);
           g.stroke();
         }
         // Central stone island "Isla del Reloj"
@@ -229,20 +237,29 @@ window.InkIron = window.InkIron || {};
           g.stroke();
         }
       } else if (kind === "harbor") {
-        // Deep noir harbor ocean strips along North & South piers
-        g.fillStyle = "#485966";
+        // Deep midnight noir harbor ocean strips along North & South piers
+        g.fillStyle = "#182433";
         g.fillRect(0, 0, W, 168);
         g.fillRect(0, H - 168, W, 168);
-        // Wooden dock pier edge planks
-        g.fillStyle = "#96856c";
+        // Silvery moonlight wave glints on dark ocean water
+        g.strokeStyle = "rgba(186, 220, 255, 0.22)";
+        g.lineWidth = 2;
+        for (let wx = 70; wx < W; wx += 140) {
+          g.beginPath(); g.moveTo(wx, 42); g.lineTo(wx + 48, 42); g.stroke();
+          g.beginPath(); g.moveTo(wx + 35, 118); g.lineTo(wx + 82, 118); g.stroke();
+          g.beginPath(); g.moveTo(wx + 15, H - 48); g.lineTo(wx + 65, H - 48); g.stroke();
+          g.beginPath(); g.moveTo(wx + 50, H - 118); g.lineTo(wx + 95, H - 118); g.stroke();
+        }
+        // Dark wet wooden dock pier edge planks
+        g.fillStyle = "#54493b";
         g.strokeStyle = INK;
         g.lineWidth = 3.5;
         g.fillRect(0, 152, W, 24); g.strokeRect(0, 152, W, 24);
         g.fillRect(0, H - 176, W, 24); g.strokeRect(0, H - 176, W, 24);
-        // Docked vintage ink cargo ships along top & bottom harbor water!
+        // Docked noir WWII cargo ships with glowing warm yellow portholes!
         const ships = [[460, 78], [1560, 78], [760, H - 78], [1860, H - 78]];
         for (const [sx, sy] of ships) {
-          g.fillStyle = "#6c757d";
+          g.fillStyle = "#36414d";
           g.beginPath();
           g.moveTo(sx - 135, sy - 34);
           g.lineTo(sx + 105, sy - 34);
@@ -251,10 +268,21 @@ window.InkIron = window.InkIron || {};
           g.lineTo(sx - 135, sy + 34);
           g.closePath();
           g.fill(); g.stroke();
-          g.fillStyle = "#b0a695";
+          g.fillStyle = "#535f6b";
           g.fillRect(sx - 85, sy - 20, 62, 40); g.strokeRect(sx - 85, sy - 20, 62, 40);
-          g.fillStyle = "#2b2824";
+          g.fillStyle = "#1b1e23";
           g.beginPath(); g.arc(sx - 55, sy, 11, 0, Math.PI * 2); g.fill();
+          // Glowing golden cabin portholes & stern lantern
+          g.fillStyle = "#ffd97d";
+          for (const px of [sx - 75, sx - 62, sx - 42, sx - 29]) {
+            g.beginPath(); g.arc(px, sy - 12, 3.2, 0, Math.PI * 2); g.fill();
+            g.beginPath(); g.arc(px, sy + 12, 3.2, 0, Math.PI * 2); g.fill();
+          }
+          const lg = g.createRadialGradient(sx + 132, sy, 2, sx + 132, sy, 52);
+          lg.addColorStop(0, "rgba(255, 224, 130, 0.45)");
+          lg.addColorStop(1, "rgba(255, 224, 130, 0)");
+          g.fillStyle = lg;
+          g.beginPath(); g.arc(sx + 132, sy, 52, 0, Math.PI * 2); g.fill();
         }
       }
       g.restore();
@@ -355,10 +383,24 @@ window.InkIron = window.InkIron || {};
             g.beginPath(); g.moveTo(rx, ry - 14); g.lineTo(rx, ry + 14); g.stroke();
           }
         }
-        // Subtle noir searchlight beams baked on wet dock floor
-        g.fillStyle = "rgba(255, 240, 185, 0.11)";
-        g.beginPath(); g.moveTo(870, 660); g.lineTo(1060, 420); g.lineTo(1140, 520); g.closePath(); g.fill();
-        g.beginPath(); g.moveTo(1530, 660); g.lineTo(1340, 900); g.lineTo(1260, 800); g.closePath(); g.fill();
+        // Warm harbor pier streetlamps casting golden pools across the dark docks!
+        const lamps = [
+          [320, 195], [870, 195], [1200, 195], [1530, 195], [2080, 195],
+          [320, H - 195], [870, H - 195], [1200, H - 195], [1530, H - 195], [2080, H - 195],
+          [870, H * 0.5], [1530, H * 0.5]
+        ];
+        for (const [lx, ly] of lamps) {
+          const glow = g.createRadialGradient(lx, ly, 4, lx, ly, 115);
+          glow.addColorStop(0, "rgba(255, 224, 138, 0.36)");
+          glow.addColorStop(0.5, "rgba(255, 200, 96, 0.14)");
+          glow.addColorStop(1, "rgba(255, 200, 96, 0)");
+          g.fillStyle = glow;
+          g.beginPath(); g.arc(lx, ly, 115, 0, Math.PI * 2); g.fill();
+          g.fillStyle = "#232830"; g.strokeStyle = INK; g.lineWidth = 2;
+          g.beginPath(); g.arc(lx, ly, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.fillStyle = "#fff1b8";
+          g.beginPath(); g.arc(lx, ly, 3.2, 0, Math.PI * 2); g.fill();
+        }
       }
       g.restore();
     }
@@ -430,9 +472,133 @@ window.InkIron = window.InkIron || {};
         ctx.globalAlpha = 1;
       }
 
+      this._drawMapAtmosphere(ctx, engine, camX, camY);
+
       if (this.frameCount % 5 === 0) {
         this._drawMinimap(engine);
       }
+    }
+
+    _drawMapAtmosphere(ctx, engine, camX, camY) {
+      const kind = engine.mapDef.decorType;
+      const W = this.width;
+      const H = this.height;
+      const t = engine.time || (this.frameCount * 0.016);
+      ctx.save();
+
+      if (kind === "harbor") {
+        // 1943 Noir Midnight Overlay: deep indigo-navy atmosphere + sweeping WWII searchlights + coastal rain!
+        ctx.fillStyle = "rgba(10, 19, 36, 0.34)";
+        ctx.fillRect(0, 0, W, H);
+
+        // Soft warm glow punch-outs around player, powered generators, and HQs!
+        ctx.globalCompositeOperation = "lighter";
+        const toScreenX = (wx) => (wx - camX) * this.zoom + W / 2;
+        const toScreenY = (wy) => (wy - camY) * this.zoom + H / 2;
+
+        // Player flashlight / lantern aura so hero & combat stay super crisp at night
+        const lc = engine.getLocalCommander && engine.getLocalCommander();
+        if (lc && lc.alive) {
+          const px = toScreenX(lc.x), py = toScreenY(lc.y);
+          const pr = 190 * this.zoom;
+          const pg = ctx.createRadialGradient(px, py, 10, px, py, pr);
+          pg.addColorStop(0, "rgba(255, 232, 168, 0.22)");
+          pg.addColorStop(0.6, "rgba(255, 214, 130, 0.08)");
+          pg.addColorStop(1, "rgba(255, 214, 130, 0)");
+          ctx.fillStyle = pg;
+          ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Powered generators & HQs glow like warm wartime beacons in the dark!
+        for (const pad of engine.pads) {
+          const st = pad.structure;
+          if (!st || !st.built || !st.powered) continue;
+          if (st.type !== "generator" && st.type !== "bunker") continue;
+          const sx = toScreenX(pad.x), sy = toScreenY(pad.y);
+          if (sx < -140 || sx > W + 140 || sy < -140 || sy > H + 140) continue;
+          const rr = (st.type === "generator" ? 130 : 105) * this.zoom;
+          const gg = ctx.createRadialGradient(sx, sy, 6, sx, sy, rr);
+          gg.addColorStop(0, st.type === "generator" ? "rgba(255, 224, 118, 0.28)" : "rgba(140, 215, 255, 0.20)");
+          gg.addColorStop(1, "rgba(255, 224, 118, 0)");
+          ctx.fillStyle = gg;
+          ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 2 Sweeping Anti-Air Harbor Searchlights panning across the night docks!
+        const beams = [
+          { ox: W * 0.14, oy: H + 30, ang: -1.15 + Math.sin(t * 0.52) * 0.42 },
+          { ox: W * 0.86, oy: -30, ang: 1.98 + Math.cos(t * 0.44 + 1.2) * 0.38 }
+        ];
+        for (const b of beams) {
+          const len = Math.max(W, H) * 1.15;
+          const spread = 0.14;
+          const x1 = b.ox + Math.cos(b.ang - spread) * len;
+          const y1 = b.oy + Math.sin(b.ang - spread) * len;
+          const x2 = b.ox + Math.cos(b.ang + spread) * len;
+          const y2 = b.oy + Math.sin(b.ang + spread) * len;
+          const bg = ctx.createLinearGradient(b.ox, b.oy, (x1 + x2) / 2, (y1 + y2) / 2);
+          bg.addColorStop(0, "rgba(255, 245, 200, 0.19)");
+          bg.addColorStop(0.55, "rgba(220, 238, 255, 0.08)");
+          bg.addColorStop(1, "rgba(220, 238, 255, 0)");
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.moveTo(b.ox, b.oy);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.globalCompositeOperation = "source-over";
+        // Light diagonal nocturnal drizzle streaks
+        ctx.strokeStyle = "rgba(190, 220, 255, 0.16)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let i = 0; i < 34; i++) {
+          const rx = ((i * 197 + t * 180) % (W + 120)) - 60;
+          const ry = ((i * 131 + t * 520) % (H + 120)) - 60;
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 7, ry + 18);
+        }
+        ctx.stroke();
+
+        // Deep noir midnight edge vignette
+        const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
+        vig.addColorStop(0, "rgba(6, 12, 24, 0)");
+        vig.addColorStop(1, "rgba(6, 12, 24, 0.56)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+      } else if (kind === "snow") {
+        // Gentle drifting Ardennes snowfall + frosty blue corner tint
+        ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+        for (let i = 0; i < 32; i++) {
+          const fx = ((i * 173 + t * (28 + (i % 4) * 10) + Math.sin(t * 1.4 + i) * 24) % (W + 40)) - 20;
+          const fy = ((i * 109 + t * (52 + (i % 3) * 18)) % (H + 40)) - 20;
+          const r = 1.6 + (i % 3) * 0.85;
+          ctx.beginPath(); ctx.arc(fx, fy, r, 0, Math.PI * 2); ctx.fill();
+        }
+        const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+        vig.addColorStop(0, "rgba(180, 215, 238, 0)");
+        vig.addColorStop(1, "rgba(120, 165, 198, 0.22)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+      } else if (kind === "town") {
+        // Warm golden afternoon Normandy sunlight glow along top edge
+        const sun = ctx.createLinearGradient(0, 0, W * 0.7, H * 0.6);
+        sun.addColorStop(0, "rgba(255, 216, 130, 0.13)");
+        sun.addColorStop(1, "rgba(255, 216, 130, 0)");
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 0, W, H);
+      } else if (kind === "grandriver") {
+        // Subtle drifting wartime embers on the Grand Front
+        ctx.fillStyle = "rgba(255, 190, 95, 0.42)";
+        for (let i = 0; i < 16; i++) {
+          const ex = ((i * 211 + t * (34 + (i % 3) * 12)) % (W + 40)) - 20;
+          const ey = H - (((i * 149 + t * (26 + (i % 4) * 8)) % (H + 40)) - 20);
+          ctx.beginPath(); ctx.arc(ex, ey, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
     _inView(x, y, pad, view) {
@@ -490,8 +656,8 @@ window.InkIron = window.InkIron || {};
           ctx.fillStyle = d.variant === 1 ? "#d5c6a3" : "#c9b893";
           ctx.fillRect(-48, -32, 96, 66);
           ctx.strokeRect(-48, -32, 96, 66);
-          // Sloped roof with jagged blast hole on variant 0/2
-          ctx.fillStyle = "#8d7c5e";
+          // Sloped roof with jagged blast hole on variant 0/2 (warmer terracotta roofs in Normandy town!)
+          ctx.fillStyle = (d.kind === "town" && d.variant !== 2) ? "#a66346" : "#8d7c5e";
           ctx.beginPath();
           ctx.moveTo(-52, -32);
           ctx.lineTo(52, -32);
@@ -532,20 +698,24 @@ window.InkIron = window.InkIron || {};
             ctx.restore();
           }
         } else {
-          // Harbor corrugated iron warehouse & riveted cargo crate
-          ctx.fillStyle = "rgba(23,21,18,0.22)";
+          // Harbor corrugated iron warehouse (dark noir steel + lit warm golden windows!)
+          ctx.fillStyle = "rgba(10,14,22,0.38)";
           ctx.fillRect(-38, -16, 84, 50);
-          ctx.fillStyle = "#859099";
+          ctx.fillStyle = "#48535e";
           ctx.fillRect(-44, -26, 84, 48);
           ctx.strokeRect(-44, -26, 84, 48);
-          ctx.fillStyle = "#69737c";
+          ctx.fillStyle = "#333d47";
           ctx.fillRect(-44, -26, 84, 14);
           ctx.strokeRect(-44, -26, 84, 14);
           ctx.lineWidth = 1.6;
           for (let rx = -32; rx <= 28; rx += 12) {
             ctx.beginPath(); ctx.moveTo(rx, -12); ctx.lineTo(rx, 22); ctx.stroke();
           }
-          ctx.fillStyle = "#b58d52";
+          // Glowing warm amber harbor warehouse skylights/windows
+          ctx.fillStyle = "#ffd370";
+          ctx.fillRect(-32, -4, 14, 9); ctx.strokeRect(-32, -4, 14, 9);
+          ctx.fillRect(10, -4, 14, 9); ctx.strokeRect(10, -4, 14, 9);
+          ctx.fillStyle = "#8f6d3d";
           ctx.lineWidth = 2.2;
           ctx.fillRect(44, 0, 18, 18); ctx.strokeRect(44, 0, 18, 18);
         }
@@ -616,12 +786,26 @@ window.InkIron = window.InkIron || {};
         ctx.lineWidth = 2.5;
         ctx.stroke();
 
+        const isNight = !!engine.mapDef.isNight;
         ctx.font = "bold 12px 'Courier New', monospace";
         ctx.textAlign = "center";
-        ctx.fillStyle = INK;
-        ctx.fillText(sec.name.toUpperCase(), sec.x, sec.y + 34);
+        if (isNight) {
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = "#0e131b";
+          ctx.strokeText(sec.name.toUpperCase(), sec.x, sec.y + 34);
+          ctx.fillStyle = "#f4e9cc";
+          ctx.fillText(sec.name.toUpperCase(), sec.x, sec.y + 34);
+        } else {
+          ctx.fillStyle = INK;
+          ctx.fillText(sec.name.toUpperCase(), sec.x, sec.y + 34);
+        }
         if (sec.isCenter) {
-          ctx.fillStyle = "#b45309";
+          if (isNight) {
+            ctx.strokeText("★ BONO EXTRA ★", sec.x, sec.y + 49);
+            ctx.fillStyle = "#ffd86b";
+          } else {
+            ctx.fillStyle = "#b45309";
+          }
           ctx.fillText("★ BONO EXTRA ★", sec.x, sec.y + 49);
         }
         ctx.restore();

@@ -852,15 +852,18 @@ window.InkIron = window.InkIron || {};
 
     _preloadVoiceClips() {
       if (!this.ctx) return;
-      const clips = {
+      this._voiceUrls = {
         pyro: "/audio/extra_pyro.mp3",
         ghost: "/audio/extra_ghost.mp3",
         colossus: "/audio/extra_colossus.mp3",
         hero_down: "/audio/extra_hero_down.mp3",
         hq_alert: "/audio/extra_hq_alert.mp3",
-        blitz: "/audio/extra_blitz.mp3"
+        blitz: "/audio/extra_blitz.mp3",
+        dom_ally: "/audio/extra_dom_ally.mp3",
+        dom_enemy: "/audio/extra_dom_enemy.mp3"
       };
-      Object.entries(clips).forEach(([key, url]) => {
+      Object.entries(this._voiceUrls).forEach(([key, url]) => {
+        if (this.voiceBuffers[key]) return;
         fetch(url)
           .then(r => (r.ok ? r.arrayBuffer() : null))
           .then(ab => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
@@ -882,8 +885,24 @@ window.InkIron = window.InkIron || {};
 
     // Authentic 1943 AM Tube Radio Broadcast Chain for ElevenLabs Announcer Clips!
     _playRadioVoiceClip(key, delaySec = 0.95) {
+      if (!this.ctx || this.muted) return 0;
       const buf = this.voiceBuffers[key];
-      if (!buf || !this.ctx || this.muted) return 0;
+      if (!buf) {
+        const url = this._voiceUrls && this._voiceUrls[key];
+        if (url) {
+          fetch(url)
+            .then(r => (r.ok ? r.arrayBuffer() : null))
+            .then(ab => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+            .then(decoded => {
+              if (decoded) {
+                this.voiceBuffers[key] = decoded;
+                this._playRadioVoiceClip(key, 0.15);
+              }
+            })
+            .catch(() => {});
+        }
+        return 3.4;
+      }
       const ctx = this.ctx, out = this._out();
       const startAt = ctx.currentTime + delaySec;
       const speed = 1.06;
@@ -897,7 +916,7 @@ window.InkIron = window.InkIron || {};
       const mid = ctx.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1550; mid.Q.value = 1.4; mid.gain.value = 7.2;
       const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2650;
       const shaper = ctx.createWaveShaper(); shaper.curve = this._getTubeCurve(); shaper.oversample = "2x";
-      const g = ctx.createGain(); g.gain.value = 1.25;
+      const g = ctx.createGain(); g.gain.value = 1.48;
 
       src.connect(hp).connect(mid).connect(lp).connect(shaper).connect(g).connect(out);
       src.start(startAt);
@@ -915,7 +934,7 @@ window.InkIron = window.InkIron || {};
       return dur;
     }
 
-    playExtraNewsreel(headline) {
+    playExtraNewsreel(headline, localTeam = "ally") {
       if (this.muted) return;
       const ctx = this.ensureContext();
       if (!ctx) return;
@@ -932,14 +951,19 @@ window.InkIron = window.InkIron || {};
         voiceKey = "ghost";
       } else if (/COLOSO|BLINDADO/.test(txt) && !/ESCALADA/.test(txt)) {
         voiceKey = "colossus";
+      } else if (/DOMINACIÓN|DOMINACION/.test(txt)) {
+        const isBlue = /AZUL/.test(txt);
+        const isRed = /ROJO/.test(txt);
+        const isMyTeam = (localTeam === "ally" && isBlue) || (localTeam === "enemy" && isRed);
+        voiceKey = isMyTeam ? "dom_ally" : "dom_enemy";
       } else if (/MUERTE SÚBITA|MUERTE SUBITA|ÚLTIMA EDICIÓN|ULTIMA EDICION/.test(txt)) {
         voiceKey = "blitz";
-      } else if (/HQ|CUARTEL|ESCUDO|EMERGENCIA|CRÍTICO|CRITICO|ALERTA/.test(txt)) {
+      } else if ((/HQ|CUARTEL|ESCUDO/.test(txt) && !/FASE/.test(txt)) || /EMERGENCIA|CRÍTICO|CRITICO|ALERTA/.test(txt)) {
         voiceKey = "hq_alert";
       }
 
-      const isHero = voiceKey === "pyro" || voiceKey === "ghost" || voiceKey === "colossus" || voiceKey === "hero_down";
-      const isAlert = voiceKey === "blitz" || voiceKey === "hq_alert" || /DOMINACIÓN|DOMINACION/.test(txt);
+      const isHero = voiceKey === "pyro" || voiceKey === "ghost" || voiceKey === "colossus" || voiceKey === "hero_down" || voiceKey === "dom_ally";
+      const isAlert = voiceKey === "blitz" || voiceKey === "hq_alert" || voiceKey === "dom_enemy";
 
       const voiceDur = voiceKey ? this._playRadioVoiceClip(voiceKey, 1.02) : 0;
       const totalDuckSec = Math.max(2.1, voiceDur > 0 ? (1.15 + voiceDur) : 2.1);

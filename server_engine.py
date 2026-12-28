@@ -688,10 +688,10 @@ class ServerMatchEngine:
             self.phase = 4
             self._push_news("EXTRA|¡ÚLTIMA EDICIÓN · MUERTE SÚBITA!|¡Cayeron los escudos de los HQ! Ingresos al máximo y velocidad 2x.")
             self._push_event("siren", self.world_w / 2, self.world_h / 2)
-        elif self.time >= self.match_duration * 0.65 and self.phase < 3:
+        elif self.time >= self.match_duration * 0.62 and self.phase < 3:
             self.phase = 3
             self._push_news("EXTRA|¡FASE 3: ASALTO FINAL AL HQ!|Generadores +20% · Héroes Ases listos en la Tienda (B).")
-        elif self.time >= self.match_duration * 0.30 and self.phase < 2:
+        elif self.time >= self.match_duration * 0.22 and self.phase < 2:
             self.phase = 2
             self._push_news("EXTRA|¡FASE 2: HÉROES ASES DESBLOQUEADOS!|Ya puedes pedir al Lanzallamas, Francotirador o Coloso en la Tienda (B).")
 
@@ -801,10 +801,24 @@ class ServerMatchEngine:
             if cmd["heroId"]:
                 r *= 0.50  # Hero trade-off: 50% passive bolts while transformed!
             if cmd["isBot"]:
-                if self.difficulty == "easy":
-                    r *= 0.78
-                elif self.difficulty == "hard":
-                    r *= 1.20
+                tier = self._bot_tier(cmd)
+                if tier == "hostile":
+                    if self.difficulty == "easy":
+                        r *= 0.62
+                    elif self.difficulty == "normal":
+                        r *= 1.06
+                    elif self.difficulty == "hard":
+                        r *= 1.26
+                elif tier == "friendly":
+                    if self.difficulty == "normal":
+                        r *= 0.96
+                    elif self.difficulty == "hard":
+                        r *= 0.94
+                else:
+                    if self.difficulty == "easy":
+                        r *= 0.78
+                    elif self.difficulty == "hard":
+                        r *= 1.15
             cmd["bolts"] += r * dt
 
         dom_t = self.map_def["dominationTarget"]
@@ -982,6 +996,17 @@ class ServerMatchEngine:
         if dist(cmd["x"], cmd["y"], self.hqs[cmd["team"]]["x"], self.hqs[cmd["team"]]["y"]) < 190:
             cmd["hp"] = min(float(cmd["maxHp"]), cmd["hp"] + 28.0 * dt)
 
+    def _bot_tier(self, cmd: dict) -> str:
+        if not cmd["isBot"]:
+            return "human"
+        ally_h = any(not c["isBot"] for c in self.commanders if c["team"] == "ally")
+        enemy_h = any(not c["isBot"] for c in self.commanders if c["team"] == "enemy")
+        if ally_h and not enemy_h:
+            return "hostile" if cmd["team"] == "enemy" else "friendly"
+        if enemy_h and not ally_h:
+            return "hostile" if cmd["team"] == "ally" else "friendly"
+        return "pvp_neutral"
+
     def _fire_cmd_weapon(self, cmd: dict):
         if cmd["heroId"] and cmd["heroId"] in HEROES:
             hdef = HEROES[cmd["heroId"]]
@@ -1003,11 +1028,21 @@ class ServerMatchEngine:
 
         fac = cmd["fac"]
         w_lv = cmd["up"]["w"]
-        only_ally_humans = any(not c["isBot"] for c in self.commanders if c["team"] == "ally") and not any(not c["isBot"] for c in self.commanders if c["team"] == "enemy")
-        is_hostile_bot = cmd["isBot"] and (cmd["team"] == "enemy" if only_ally_humans else True)
-        bot_dmg = (0.68 if self.difficulty == "easy" else (0.86 if self.difficulty == "normal" else 1.0)) if is_hostile_bot else 1.0
-        bot_rate = (1.65 if self.difficulty == "easy" else (1.20 if self.difficulty == "normal" else 1.0)) if is_hostile_bot else 1.0
-        bot_wobble = (0.22 if self.difficulty == "easy" else (0.10 if self.difficulty == "normal" else 0.02)) if is_hostile_bot else 0.0
+        tier = self._bot_tier(cmd)
+        if tier == "hostile":
+            bot_dmg = 0.70 if self.difficulty == "easy" else (0.96 if self.difficulty == "normal" else 1.12)
+            bot_rate = 1.55 if self.difficulty == "easy" else (1.08 if self.difficulty == "normal" else 0.92)
+            bot_wobble = 0.22 if self.difficulty == "easy" else (0.08 if self.difficulty == "normal" else 0.02)
+        elif tier == "friendly":
+            bot_dmg = 0.95 if self.difficulty == "hard" else (0.96 if self.difficulty == "normal" else 1.0)
+            bot_rate = 1.04 if self.difficulty == "hard" else 1.0
+            bot_wobble = 0.05
+        elif tier == "pvp_neutral":
+            bot_dmg = 0.78 if self.difficulty == "easy" else (0.96 if self.difficulty == "normal" else 1.08)
+            bot_rate = 1.35 if self.difficulty == "easy" else (1.05 if self.difficulty == "normal" else 0.94)
+            bot_wobble = 0.16 if self.difficulty == "easy" else (0.07 if self.difficulty == "normal" else 0.02)
+        else:
+            bot_dmg, bot_rate, bot_wobble = 1.0, 1.0, 0.0
         dmg_mult = (1.0 + 0.22 * w_lv) * bot_dmg
         rate_mult = (0.68 if cmd["buffTimer"] > 0 else 1.0) * (1.0 - 0.08 * w_lv) * bot_rate
         cmd["fireCd"] = max(0.08, fac["fireRate"] * rate_mult)
@@ -1032,8 +1067,12 @@ class ServerMatchEngine:
         if ai["strafeTimer"] <= 0:
             ai["strafeDir"] *= -1
             ai["strafeTimer"] = 1.2 + random.random() * 1.4
+        tier = self._bot_tier(cmd)
         if ai["thinkTimer"] <= 0:
-            ai["thinkTimer"] = 0.5 if self.difficulty == "hard" else (0.85 if self.difficulty == "normal" else 1.25)
+            if tier == "hostile":
+                ai["thinkTimer"] = 0.42 if self.difficulty == "hard" else (0.78 if self.difficulty == "normal" else 1.25)
+            else:
+                ai["thinkTimer"] = 0.75 if self.difficulty != "easy" else 1.0
             self._ai_choose(cmd)
 
         if ai["targetPad"] and ai["desiredBuild"]:
@@ -1045,7 +1084,13 @@ class ServerMatchEngine:
                 ai["targetPad"], ai["desiredBuild"] = None, None
 
         dg = dist(cmd["x"], cmd["y"], ai["goalX"], ai["goalY"])
-        spd = cmd["speed"] * (0.85 if self.difficulty == "easy" else (1.05 if self.difficulty == "hard" else 0.95))
+        if tier == "hostile":
+            spd_mult = 0.76 if self.difficulty == "easy" else (0.98 if self.difficulty == "normal" else 1.07)
+        elif tier == "friendly":
+            spd_mult = 0.96 if self.difficulty == "hard" else (0.97 if self.difficulty == "normal" else 0.98)
+        else:
+            spd_mult = 0.85 if self.difficulty == "easy" else (1.04 if self.difficulty == "hard" else 0.95)
+        spd = cmd["speed"] * spd_mult
         if cmd["buffTimer"] > 0:
             spd *= 1.4
         if self.blitz:
@@ -1061,18 +1106,22 @@ class ServerMatchEngine:
         else:
             cmd["vx"], cmd["vy"] = 0.0, 0.0
 
-        tgt = self._find_best_target(cmd["x"], cmd["y"], cmd["team"], cmd["fac"]["bulletRange"] * 1.05)
+        hdef = HEROES.get(cmd["heroId"]) if cmd["heroId"] else None
+        w_range = hdef["bulletRange"] if hdef else cmd["fac"]["bulletRange"]
+        tgt = self._find_best_target(cmd["x"], cmd["y"], cmd["team"], w_range * 1.05)
         if tgt:
             cmd["angle"] = angle_to(cmd["x"], cmd["y"], tgt["x"], tgt["y"])
             if cmd["fireCd"] <= 0:
                 self._fire_cmd_weapon(cmd)
-            if dist(cmd["x"], cmd["y"], tgt["x"], tgt["y"]) < 280 and cmd["dashTimer"] <= 0:
+            dtgt = dist(cmd["x"], cmd["y"], tgt["x"], tgt["y"])
+            strafe_d = 155 if cmd["heroId"] == "pyro" else (420 if cmd["heroId"] == "ghost" else 280)
+            if dtgt < strafe_d and cmd["dashTimer"] <= 0:
                 perp = cmd["angle"] + (math.pi / 2) * ai["strafeDir"]
                 cmd["vx"] = cmd["vx"] * 0.55 + math.cos(perp) * spd * 0.55
                 cmd["vy"] = cmd["vy"] * 0.55 + math.sin(perp) * spd * 0.55
             if cmd["hp"] < cmd["maxHp"] * 0.35 and cmd["dashCd"] <= 0:
                 self._trigger_dash(cmd, -1.0 if cmd["team"] == "ally" else 1.0, random.random() - 0.5)
-            if cmd["ultCharge"] >= 100.0 and dist(cmd["x"], cmd["y"], tgt["x"], tgt["y"]) < 420:
+            if cmd["ultCharge"] >= 100.0 and dtgt < 420:
                 self._trigger_ult(cmd, tgt["x"], tgt["y"])
         elif dg > 26:
             cmd["angle"] = angle_to(cmd["x"], cmd["y"], ai["goalX"], ai["goalY"])
@@ -1085,65 +1134,106 @@ class ServerMatchEngine:
     def _ai_choose(self, cmd: dict):
         ai, team = cmd["ai"], cmd["team"]
         enemy_team = "enemy" if team == "ally" else "ally"
+        tier = self._bot_tier(cmd)
         ai["targetPad"], ai["desiredBuild"] = None, None
 
-        if cmd["hp"] < cmd["maxHp"] * 0.25:
+        # 0. Emergency HQ / Shield Defense (Veterano & General actually defend their base!)
+        if self.difficulty != "easy" or tier != "hostile":
+            hq = self.hqs[team]
+            threat = next((u for u in self.units if u["alive"] and u["team"] == enemy_team and dist(u["x"], u["y"], hq["x"], hq["y"]) < 520), None)
+            if threat and (cmd["laneBias"] in ("mid", "flex") or dist(cmd["x"], cmd["y"], hq["x"], hq["y"]) < 880):
+                ai["goalX"], ai["goalY"] = threat["x"], threat["y"]
+                return
+
+        if cmd["hp"] < cmd["maxHp"] * 0.24:
             hq = self.hqs[team]
             ai["goalX"], ai["goalY"] = hq["x"] + (110 if team == "ally" else -110), hq["y"]
             return
 
+        # 0.5 Boss Hero Deployment (Bot-only teams deploy Pyro, Fantasma, or Coloso in Phase 2+!)
+        team_has_humans = any(not c["isBot"] for c in self.commanders if c["team"] == team)
+        can_bot_hero = (not team_has_humans) and (self.phase >= 2 or self.blitz) and cmd["heroId"] is None and not self.has_team_hero(team) and self.difficulty != "easy"
+        saving_for_hero = False
+        if can_bot_hero:
+            if not ai.get("wantedHero"):
+                ai["wantedHero"] = random.choice(["pyro", "ghost", "colossus"])
+            hdef = HEROES.get(ai["wantedHero"])
+            if hdef and cmd["bolts"] >= hdef["cost"]:
+                self._buy_hero(cmd, ai["wantedHero"])
+                if cmd["heroId"]:
+                    ai["wantedHero"] = None
+            elif self.difficulty == "hard" and cmd["laneBias"] in ("mid", "flex"):
+                team_gens = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "generator")
+                if team_gens >= 2:
+                    saving_for_hero = True
+
+        # 0.7 General Tactical Support Calls (Bomber Runs, Express Tank, Medics)
+        if tier == "hostile" and self.difficulty == "hard" and not saving_for_hero and (self.phase >= 2 or self.blitz):
+            if cmd["bolts"] >= 620 and cmd["callCds"].get("bomber", 0.0) <= 0:
+                tgt_e = next((c for c in self.commanders if c["alive"] and c["team"] == enemy_team and dist(c["x"], c["y"], cmd["x"], cmd["y"]) < 1100), None)
+                if tgt_e:
+                    self._buy_call(cmd, "bomber", tgt_e["x"], tgt_e["y"])
+            elif cmd["bolts"] >= 680 and cmd["callCds"].get("tank", 0.0) <= 0 and random.random() < 0.35:
+                self._buy_call(cmd, "tank", None, None)
+            elif cmd["bolts"] >= 320 and cmd["hp"] < cmd["maxHp"] * 0.65 and cmd["callCds"].get("medics", 0.0) <= 0 and random.random() < 0.35:
+                self._buy_call(cmd, "medics", None, None)
+
         # 1. Missing generator
-        best_g, best_d = None, 1e9
-        for sec in self.sectors:
-            if sec["owner"] != team:
-                continue
-            gp = next((p for p in sec["pads"] if p["isGen"] and p["structure"] is None), None)
-            if gp and cmd["bolts"] >= self._struct_cost("generator", cmd):
-                d = dist(cmd["x"], cmd["y"], gp["x"], gp["y"]) - (350 if sec["lane"] == cmd["laneBias"] else 0)
-                if d < best_d:
-                    best_d, best_g = d, gp
-        if best_g:
-            ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = best_g["x"], best_g["y"], best_g, "generator"
-            return
-
-        # 2. Build combat structures
-        tb = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "barracks")
-        tf = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "factory")
-        tt = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "turret")
-        cs = 2 if self.team_size >= 4 else 1
-        want = None
-        if tb < 2 * cs and cmd["bolts"] >= 120:
-            want = "barracks"
-        elif tt < 2 * cs and cmd["bolts"] >= 110:
-            want = "turret"
-        elif tf < 2 * cs and cmd["bolts"] >= 240:
-            want = "factory"
-        elif cmd["bolts"] >= 300:
-            want = "artillery" if random.random() < 0.5 else "factory"
-        elif cmd["bolts"] >= 140:
-            want = "bunker" if random.random() < 0.5 else "turret"
-
-        if want:
-            bp, bd = None, 1e9
-            for p in self.pads:
-                if p["sector"]["owner"] == team and not p["isGen"] and p["structure"] is None and p["sector"]["powered"]:
-                    d = dist(cmd["x"], cmd["y"], p["x"], p["y"]) - (250 if p["sector"]["lane"] == cmd["laneBias"] else 0)
-                    if d < bd:
-                        bd, bp = d, p
-            if bp:
-                ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = bp["x"], bp["y"], bp, want
+        if not saving_for_hero:
+            best_g, best_d = None, 1e9
+            for sec in self.sectors:
+                if sec["owner"] != team:
+                    continue
+                gp = next((p for p in sec["pads"] if p["isGen"] and p["structure"] is None), None)
+                if gp and cmd["bolts"] >= self._struct_cost("generator", cmd):
+                    d = dist(cmd["x"], cmd["y"], gp["x"], gp["y"]) - (350 if sec["lane"] == cmd["laneBias"] else 0)
+                    if d < best_d:
+                        best_d, best_g = d, gp
+            if best_g:
+                ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = best_g["x"], best_g["y"], best_g, "generator"
                 return
 
-        # Bots also spend surplus bolts on Commander upgrades (so late-game feels dynamic!)
-        if cmd["bolts"] >= 360:
+        # 2. Build combat structures
+        if not saving_for_hero:
+            tb = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "barracks")
+            tf = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "factory")
+            tt = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "turret")
+            cs = 2 if self.team_size >= 4 else 1
+            want = None
+            if tb < 2 * cs and cmd["bolts"] >= 140:
+                want = "barracks"
+            elif tt < 2 * cs and cmd["bolts"] >= 125:
+                want = "turret"
+            elif tf < 2 * cs and cmd["bolts"] >= 290:
+                want = "factory"
+            elif cmd["bolts"] >= 340:
+                want = "artillery" if random.random() < 0.5 else "factory"
+            elif cmd["bolts"] >= 160:
+                want = "bunker" if random.random() < 0.5 else "turret"
+
+            if want:
+                bp, bd = None, 1e9
+                for p in self.pads:
+                    if p["sector"]["owner"] == team and not p["isGen"] and p["structure"] is None and p["sector"]["powered"]:
+                        d = dist(cmd["x"], cmd["y"], p["x"], p["y"]) - (250 if p["sector"]["lane"] == cmd["laneBias"] else 0)
+                        if d < bd:
+                            bd, bp = d, p
+                if bp:
+                    ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = bp["x"], bp["y"], bp, want
+                    return
+
+        # Bots also spend surplus bolts on Commander upgrades (more aggressively on General!)
+        up_thresh = 260 if (tier == "hostile" and self.difficulty == "hard") else 380
+        if not saving_for_hero and cmd["heroId"] is None and cmd["bolts"] >= up_thresh and (self.difficulty != "easy" or tier != "hostile"):
+            margin = 40 if self.difficulty == "hard" else 120
             for stat_name in ("weapon", "armor", "boots"):
                 cur_lv = cmd["up"][stat_name[0]]
                 costs = SHOP_UPGRADES[stat_name]
-                if cur_lv < len(costs) and cmd["bolts"] >= costs[cur_lv] + 120:
+                if cur_lv < len(costs) and cmd["bolts"] >= costs[cur_lv] + margin:
                     self._buy_upgrade(cmd, stat_name)
                     break
 
-        if cmd["bolts"] >= 320:
+        if not saving_for_hero and cmd["bolts"] >= 260:
             up = next((p for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["built"] and p["structure"]["level"] < 3 and dist(cmd["x"], cmd["y"], p["x"], p["y"]) < 780), None)
             if up and cmd["bolts"] >= self._struct_cost(up["structure"]["type"], cmd, up["structure"]["level"] + 1):
                 ai["goalX"], ai["goalY"], ai["targetPad"], ai["desiredBuild"] = up["x"], up["y"], up, "UPGRADE"
@@ -1154,9 +1244,8 @@ class ServerMatchEngine:
             ai["goalX"], ai["goalY"] = drop["x"], drop["y"]
             return
 
-        only_ally_humans = any(not c["isBot"] for c in self.commanders if c["team"] == "ally") and not any(not c["isBot"] for c in self.commanders if c["team"] == "enemy")
-        if only_ally_humans and team == "enemy":
-            grace = 16.0 if self.difficulty == "easy" else (7.0 if self.difficulty == "normal" else 0.0)
+        if tier == "hostile":
+            grace = 15.0 if self.difficulty == "easy" else (6.0 if self.difficulty == "normal" else 0.0)
             if self.time < grace:
                 home = next((s for s in self.sectors if s["owner"] == team), None)
                 if home:

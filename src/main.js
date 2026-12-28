@@ -210,8 +210,8 @@
       box.style.animation = "none";
       void box.offsetWidth;
       box.style.animation = "";
-      extraTimer = 4.6;
-      ns.Audio.playExtraNewsreel(title);
+      extraTimer = 5.4;
+      ns.Audio.playExtraNewsreel(title, engine ? engine.getLocalTeam() : "ally");
       return;
     }
     const banner = $("ui-newsreel");

@@ -1,4 +1,4 @@
-const CACHE_NAME = "ink-iron-v18";
+const CACHE_NAME = "ink-iron-v21";
 const ASSETS = [
   "/",
   "/index.html",
@@ -17,7 +17,9 @@ const ASSETS = [
   "/audio/extra_colossus.mp3",
   "/audio/extra_hero_down.mp3",
   "/audio/extra_hq_alert.mp3",
-  "/audio/extra_blitz.mp3"
+  "/audio/extra_blitz.mp3",
+  "/audio/extra_dom_ally.mp3",
+  "/audio/extra_dom_enemy.mp3"
 ];
 
 self.addEventListener("install", (event) => {

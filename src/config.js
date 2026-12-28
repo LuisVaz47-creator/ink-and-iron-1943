@@ -350,7 +350,7 @@ window.InkIron = window.InkIron || {};
       desc: "Muelles de madera sobre agua oscura, buques atracados, rieles y grúas",
       width: 2400, height: 1320, hqHp: 4600, shieldHp: 950, shieldCount: 2, dominationTarget: 5,
       audioTheme: "harbor44",
-      paperTint: "#cfd4d8", roadTint: "#b4bcc3", accentTint: "#99a3ac", decorType: "harbor",
+      paperTint: "#5a6674", roadTint: "#465260", accentTint: "#3a4552", decorType: "harbor", isNight: true,
       sectors: [
         { id: "base_ally", name: "Dársena Oeste", x: 540, y: 660, owner: "ally", lane: "mid", pads: [{ dx: -90, dy: -85, isGen: true }, { dx: 85, dy: -85, isGen: false }, { dx: 85, dy: 85, isGen: false }] },
         { id: "north", name: "Grúa Norte", x: 1200, y: 280, owner: "neutral", lane: "north", pads: [{ dx: 0, dy: -85, isGen: true }, { dx: -105, dy: 55, isGen: false }, { dx: 105, dy: 55, isGen: false }] },

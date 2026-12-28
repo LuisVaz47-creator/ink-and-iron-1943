@@ -454,10 +454,10 @@ window.InkIron = window.InkIron || {};
       if (cmd.bolts < cost) return false;
       cmd.bolts -= cost;
       cmd.up[k] = cur + 1;
-      if (stat === "armor") {
+      if (stat === "armor" && !cmd.heroId) {
         cmd.maxHp += 75;
         cmd.hp = Math.min(cmd.maxHp, cmd.hp + 95);
-      } else if (stat === "boots") {
+      } else if (stat === "boots" && !cmd.heroId) {
         cmd.speed = Math.round(cmd.faction.stats.cmdSpeed * (1 + 0.1 * cmd.up.b));
       }
       if (cmd.playerId === this.localPlayerId) ns.Audio.playBuild();
@@ -990,10 +990,10 @@ window.InkIron = window.InkIron || {};
         ns.Audio.playSiren();
         this.onNews("EXTRA|¡ÚLTIMA EDICIÓN · MUERTE SÚBITA!|¡Cayeron los escudos de los HQ! Ingresos al máximo y velocidad 2x.");
         this.shake = 12;
-      } else if (this.time >= dur * 0.65 && this.phase < 3) {
+      } else if (this.time >= dur * 0.62 && this.phase < 3) {
         this.phase = 3;
         this.onNews("EXTRA|¡FASE 3: ASALTO FINAL AL HQ!|Generadores +20% · Héroes Ases listos en la Tienda (B).");
-      } else if (this.time >= dur * 0.30 && this.phase < 2) {
+      } else if (this.time >= dur * 0.22 && this.phase < 2) {
         this.phase = 2;
         this.onNews("EXTRA|¡FASE 2: HÉROES ASES DESBLOQUEADOS!|Ya puedes pedir al Lanzallamas, Francotirador o Coloso en la Tienda (B).");
       }
@@ -1093,9 +1093,12 @@ window.InkIron = window.InkIron || {};
         if (cmd.isBot) {
           const isHostileBot = cmd.team !== this.getLocalTeam();
           if (isHostileBot) {
-            if (this.difficulty === "easy") r *= 0.60;
-            else if (this.difficulty === "normal") r *= 0.86;
-            else if (this.difficulty === "hard") r *= 1.15;
+            if (this.difficulty === "easy") r *= 0.62;
+            else if (this.difficulty === "normal") r *= 1.06;
+            else if (this.difficulty === "hard") r *= 1.26;
+          } else {
+            if (this.difficulty === "normal") r *= 0.96;
+            else if (this.difficulty === "hard") r *= 0.94;
           }
         }
         cmd.bolts += r * dt;
@@ -1369,9 +1372,16 @@ window.InkIron = window.InkIron || {};
       const st = cmd.faction.stats;
       const wLv = (cmd.up && cmd.up.w) || 0;
       const isHostileBot = cmd.isBot && cmd.team !== this.getLocalTeam();
-      const botDmgScale = isHostileBot ? (this.difficulty === "easy" ? 0.68 : this.difficulty === "normal" ? 0.86 : 1.0) : 1.0;
-      const botRateScale = isHostileBot ? (this.difficulty === "easy" ? 1.65 : this.difficulty === "normal" ? 1.20 : 1.0) : 1.0;
-      const botAimWobble = isHostileBot ? (this.difficulty === "easy" ? 0.22 : this.difficulty === "normal" ? 0.10 : 0.02) : 0;
+      const isFriendlyBot = cmd.isBot && cmd.team === this.getLocalTeam();
+      const botDmgScale = isHostileBot
+        ? (this.difficulty === "easy" ? 0.70 : this.difficulty === "normal" ? 0.96 : 1.12)
+        : (isFriendlyBot ? (this.difficulty === "hard" ? 0.95 : this.difficulty === "normal" ? 0.96 : 1.0) : 1.0);
+      const botRateScale = isHostileBot
+        ? (this.difficulty === "easy" ? 1.55 : this.difficulty === "normal" ? 1.08 : 0.92)
+        : (isFriendlyBot ? (this.difficulty === "hard" ? 1.04 : 1.0) : 1.0);
+      const botAimWobble = isHostileBot
+        ? (this.difficulty === "easy" ? 0.22 : this.difficulty === "normal" ? 0.08 : 0.02)
+        : (isFriendlyBot ? 0.05 : 0);
       const dmgMult = (1 + 0.22 * wLv) * botDmgScale;
       const rateMult = (cmd.buffTimer > 0 ? 0.68 : 1.0) * (1 - 0.08 * wLv) * botRateScale;
       cmd.fireCd = Math.max(0.08, st.fireRate * rateMult);
@@ -1410,8 +1420,11 @@ window.InkIron = window.InkIron || {};
         ai.strafeTimer = 1.2 + Math.random() * 1.4;
       }
 
+      const isHostileBot = cmd.team !== this.getLocalTeam();
       if (ai.thinkTimer <= 0) {
-        ai.thinkTimer = this.difficulty === "hard" ? 0.5 : this.difficulty === "normal" ? 0.85 : 1.25;
+        ai.thinkTimer = isHostileBot
+          ? (this.difficulty === "hard" ? 0.42 : this.difficulty === "normal" ? 0.78 : 1.25)
+          : 0.75;
         this._aiChooseObjective(cmd);
       }
 
@@ -1425,8 +1438,9 @@ window.InkIron = window.InkIron || {};
       }
 
       const dGoal = dist(cmd.x, cmd.y, ai.goalX, ai.goalY);
-      const isHostileBot = cmd.team !== this.getLocalTeam();
-      let spd = cmd.speed * (isHostileBot ? (this.difficulty === "easy" ? 0.74 : this.difficulty === "normal" ? 0.90 : 1.05) : 0.98);
+      let spd = cmd.speed * (isHostileBot
+        ? (this.difficulty === "easy" ? 0.76 : this.difficulty === "normal" ? 0.98 : 1.07)
+        : (this.difficulty === "hard" ? 0.96 : this.difficulty === "normal" ? 0.97 : 0.98));
       if (cmd.buffTimer > 0) spd *= 1.4;
       if (this.blitzTriggered) spd *= 1.18;
       if (cmd.slowTimer > 0) spd *= 0.72;
@@ -1445,11 +1459,15 @@ window.InkIron = window.InkIron || {};
         cmd.animTime += dt * 2.5;
       }
 
-      const target = this._findBestTarget(cmd.x, cmd.y, cmd.team, cmd.faction.stats.bulletRange * 1.05);
+      const hdef = cmd.heroId && ns.HEROES[cmd.heroId];
+      const wRange = hdef ? hdef.bulletRange : cmd.faction.stats.bulletRange;
+      const target = this._findBestTarget(cmd.x, cmd.y, cmd.team, wRange * 1.05);
       if (target) {
         cmd.angle = angleTo(cmd.x, cmd.y, target.x, target.y);
         if (cmd.fireCd <= 0) this._fireCommanderWeapon(cmd);
-        if (dist(cmd.x, cmd.y, target.x, target.y) < 280 && cmd.dashTimer <= 0) {
+        const dtgt = dist(cmd.x, cmd.y, target.x, target.y);
+        const strafeDist = cmd.heroId === "pyro" ? 155 : (cmd.heroId === "ghost" ? 420 : 280);
+        if (dtgt < strafeDist && cmd.dashTimer <= 0) {
           const perp = cmd.angle + (Math.PI / 2) * ai.strafeDir;
           cmd.vx = cmd.vx * 0.55 + Math.cos(perp) * spd * 0.55;
           cmd.vy = cmd.vy * 0.55 + Math.sin(perp) * spd * 0.55;
@@ -1457,7 +1475,7 @@ window.InkIron = window.InkIron || {};
         if (cmd.hp < cmd.maxHp * 0.35 && cmd.dashCd <= 0) {
           this.triggerDash(cmd, cmd.team === "ally" ? -1 : 1, (Math.random() - 0.5));
         }
-        if (cmd.ultCharge >= 100 && dist(cmd.x, cmd.y, target.x, target.y) < 420) {
+        if (cmd.ultCharge >= 100 && dtgt < 420) {
           this.triggerUltimate(cmd, target.x, target.y);
         }
       } else if (dGoal > 26) {
@@ -1477,70 +1495,135 @@ window.InkIron = window.InkIron || {};
       const ai = cmd.ai;
       const team = cmd.team;
       const enemyTeam = team === "ally" ? "enemy" : "ally";
+      const isHostileBot = team !== this.getLocalTeam();
       ai.targetPad = null;
       ai.desiredBuild = null;
 
-      if (cmd.hp < cmd.maxHp * 0.25) {
+      // 0. Emergency HQ / Shield Defense (Veterano & General actually defend their base!)
+      if (this.difficulty !== "easy" || !isHostileBot) {
+        const myHq = this.hqs[team];
+        const baseThreat = this.units.find(u =>
+          u.alive && u.team === enemyTeam && dist(u.x, u.y, myHq.x, myHq.y) < 520
+        );
+        if (baseThreat && (cmd.laneBias === "mid" || cmd.laneBias === "flex" || dist(cmd.x, cmd.y, myHq.x, myHq.y) < 880)) {
+          ai.goalX = baseThreat.x;
+          ai.goalY = baseThreat.y;
+          return;
+        }
+      }
+
+      if (cmd.hp < cmd.maxHp * 0.24) {
         const myHq = this.hqs[team];
         ai.goalX = myHq.x + (team === "ally" ? 110 : -110);
         ai.goalY = myHq.y;
         return;
       }
 
-      // 1. Missing Generator in owned sector (prefer own lane)
-      let bestGen = null;
-      let bestGenD = Infinity;
-      for (const sec of this.sectors) {
-        if (sec.owner !== team) continue;
-        const genPad = sec.pads.find(p => p.isGen && !p.structure);
-        if (genPad && cmd.bolts >= this.getStructureCost("generator", cmd)) {
-          const d = dist(cmd.x, cmd.y, genPad.x, genPad.y) - (sec.lane === cmd.laneBias ? 350 : 0);
-          if (d < bestGenD) { bestGenD = d; bestGen = genPad; }
+      // 0.5 Boss Hero Deployment (Enemy bot team deploys Pyro, Fantasma, or Coloso in Phase 2+!)
+      const teamHasHumans = this.commanders.some(c => c.team === team && !c.isBot);
+      const canBotHero = !teamHasHumans && (this.phase >= 2 || this.blitzTriggered) && !cmd.heroId && !this.hasTeamHero(team) && this.difficulty !== "easy";
+      let savingForHero = false;
+      if (canBotHero) {
+        if (!ai.wantedHero) {
+          const heroIds = ["pyro", "ghost", "colossus"];
+          ai.wantedHero = heroIds[Math.floor(Math.random() * heroIds.length)];
+        }
+        const hdef = ns.HEROES[ai.wantedHero];
+        if (hdef && cmd.bolts >= hdef.cost) {
+          if (this.buyHero(cmd, ai.wantedHero)) {
+            ai.wantedHero = null;
+          }
+        } else if (this.difficulty === "hard" && (cmd.laneBias === "mid" || cmd.laneBias === "flex")) {
+          const teamGens = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "generator").length;
+          if (teamGens >= 2) savingForHero = true;
         }
       }
-      if (bestGen) {
-        ai.goalX = bestGen.x;
-        ai.goalY = bestGen.y;
-        ai.targetPad = bestGen;
-        ai.desiredBuild = "generator";
-        return;
+
+      // 0.7 General Tactical Support Calls (Bomber Runs, Express Tank, Medics)
+      if (isHostileBot && this.difficulty === "hard" && !savingForHero && (this.phase >= 2 || this.blitzTriggered)) {
+        if (cmd.bolts >= 620 && (cmd.callCds.bomber || 0) <= 0) {
+          const targetEnemy = this.commanders.find(c => c.alive && c.team === enemyTeam && dist(c.x, c.y, cmd.x, cmd.y) < 1100);
+          if (targetEnemy) {
+            this.buyCall(cmd, "bomber", targetEnemy.x, targetEnemy.y);
+          }
+        } else if (cmd.bolts >= 680 && (cmd.callCds.tank || 0) <= 0 && Math.random() < 0.35) {
+          this.buyCall(cmd, "tank");
+        } else if (cmd.bolts >= 320 && cmd.hp < cmd.maxHp * 0.65 && (cmd.callCds.medics || 0) <= 0 && Math.random() < 0.35) {
+          this.buyCall(cmd, "medics");
+        }
       }
 
-      // 2. Build Barracks / Turret / Factory / Artillery
-      const teamBarracks = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "barracks").length;
-      const teamFactories = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "factory").length;
-      const teamTurrets = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "turret").length;
-      const capScale = this.teamSize >= 4 ? 2 : 1;
-
-      let wantType = null;
-      if (teamBarracks < 2 * capScale && cmd.bolts >= 120) wantType = "barracks";
-      else if (teamTurrets < 2 * capScale && cmd.bolts >= 110) wantType = "turret";
-      else if (teamFactories < 2 * capScale && cmd.bolts >= 240) wantType = "factory";
-      else if (cmd.bolts >= 300) wantType = Math.random() < 0.5 ? "artillery" : "factory";
-      else if (cmd.bolts >= 140) wantType = Math.random() < 0.5 ? "bunker" : "turret";
-
-      if (wantType) {
-        let bestPad = null;
-        let bestD = Infinity;
-        for (const pad of this.pads) {
-          if (pad.sector.owner === team && !pad.isGen && !pad.structure && pad.sector.powered) {
-            const d = dist(cmd.x, cmd.y, pad.x, pad.y) - (pad.sector.lane === cmd.laneBias ? 250 : 0);
-            if (d < bestD) { bestD = d; bestPad = pad; }
+      // 1. Missing Generator in owned sector (prefer own lane)
+      if (!savingForHero) {
+        let bestGen = null;
+        let bestGenD = Infinity;
+        for (const sec of this.sectors) {
+          if (sec.owner !== team) continue;
+          const genPad = sec.pads.find(p => p.isGen && !p.structure);
+          if (genPad && cmd.bolts >= this.getStructureCost("generator", cmd)) {
+            const d = dist(cmd.x, cmd.y, genPad.x, genPad.y) - (sec.lane === cmd.laneBias ? 350 : 0);
+            if (d < bestGenD) { bestGenD = d; bestGen = genPad; }
           }
         }
-        if (bestPad) {
-          ai.goalX = bestPad.x;
-          ai.goalY = bestPad.y;
-          ai.targetPad = bestPad;
-          ai.desiredBuild = wantType;
+        if (bestGen) {
+          ai.goalX = bestGen.x;
+          ai.goalY = bestGen.y;
+          ai.targetPad = bestGen;
+          ai.desiredBuild = "generator";
           return;
         }
       }
 
-      // 3. Upgrade if wealthy
-      if (cmd.bolts >= 300) {
-        const upPad = this.pads.find(p => p.structure && p.structure.team === team && p.structure.built && p.structure.level === 1 && dist(cmd.x, cmd.y, p.x, p.y) < 750);
-        if (upPad && cmd.bolts >= this.getStructureCost(upPad.structure.type, cmd, true)) {
+      // 2. Build Barracks / Turret / Factory / Artillery
+      if (!savingForHero) {
+        const teamBarracks = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "barracks").length;
+        const teamFactories = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "factory").length;
+        const teamTurrets = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "turret").length;
+        const capScale = this.teamSize >= 4 ? 2 : 1;
+
+        let wantType = null;
+        if (teamBarracks < 2 * capScale && cmd.bolts >= 140) wantType = "barracks";
+        else if (teamTurrets < 2 * capScale && cmd.bolts >= 125) wantType = "turret";
+        else if (teamFactories < 2 * capScale && cmd.bolts >= 290) wantType = "factory";
+        else if (cmd.bolts >= 340) wantType = Math.random() < 0.5 ? "artillery" : "factory";
+        else if (cmd.bolts >= 160) wantType = Math.random() < 0.5 ? "bunker" : "turret";
+
+        if (wantType) {
+          let bestPad = null;
+          let bestD = Infinity;
+          for (const pad of this.pads) {
+            if (pad.sector.owner === team && !pad.isGen && !pad.structure && pad.sector.powered) {
+              const d = dist(cmd.x, cmd.y, pad.x, pad.y) - (pad.sector.lane === cmd.laneBias ? 250 : 0);
+              if (d < bestD) { bestD = d; bestPad = pad; }
+            }
+          }
+          if (bestPad) {
+            ai.goalX = bestPad.x;
+            ai.goalY = bestPad.y;
+            ai.targetPad = bestPad;
+            ai.desiredBuild = wantType;
+            return;
+          }
+        }
+      }
+
+      // 2.5 Commander Shop Upgrades (Weapon / Armor / Boots)
+      const upThreshold = (isHostileBot && this.difficulty === "hard") ? 260 : 380;
+      if (!savingForHero && !cmd.heroId && cmd.bolts >= upThreshold && (this.difficulty !== "easy" || !isHostileBot)) {
+        for (const stat of ["weapon", "armor", "boots"]) {
+          const def = ns.SHOP.upgrades[stat];
+          const cur = (cmd.up && cmd.up[stat[0]]) || 0;
+          if (cur < def.maxLv && cmd.bolts >= def.costs[cur] + (this.difficulty === "hard" ? 40 : 120)) {
+            this.buyUpgrade(cmd, stat);
+            break;
+          }
+        }
+      }
+
+      // 3. Upgrade structures to Level 2 & Level 3 if wealthy
+      if (!savingForHero && cmd.bolts >= 260) {
+        const upPad = this.pads.find(p => p.structure && p.structure.team === team && p.structure.built && p.structure.level < 3 && dist(cmd.x, cmd.y, p.x, p.y) < 780);
+        if (upPad && cmd.bolts >= this.getStructureCost(upPad.structure.type, cmd, upPad.structure.level + 1)) {
           ai.goalX = upPad.x;
           ai.goalY = upPad.y;
           ai.targetPad = upPad;
@@ -1558,8 +1641,7 @@ window.InkIron = window.InkIron || {};
       }
 
       // Opening grace period for enemy bots on Recluta/Veterano so they don't bum-rush at second 0!
-      const isHostileBot = team !== this.getLocalTeam();
-      const graceSec = isHostileBot ? (this.difficulty === "easy" ? 16 : this.difficulty === "normal" ? 7 : 0) : 0;
+      const graceSec = isHostileBot ? (this.difficulty === "easy" ? 15 : this.difficulty === "normal" ? 6 : 0) : 0;
       if (this.time < graceSec) {
         const homeSec = this.sectors.find(s => s.owner === team);
         if (homeSec) {
