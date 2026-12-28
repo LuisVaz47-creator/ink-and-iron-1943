@@ -419,6 +419,7 @@ window.InkIron = window.InkIron || {};
       const check = this.canBuildOnPad(pad, typeId, cmd);
       if (!check.ok) return false;
       cmd.bolts -= check.cost;
+      cmd.structs = (cmd.structs || 0) + 1;
       this._placeStructure(pad, typeId, cmd.team, cmd.faction, false, cmd);
       this._addPopText(pad.x, pad.y - 26, `-${check.cost} ⚙`, "#ffd24c");
       return true;
@@ -537,6 +538,7 @@ window.InkIron = window.InkIron || {};
       return this.commanders
         .map(c => ({
           name: c.name, team: c.team, isBot: c.isBot, faction: c.factionId,
+          heroId: c.alive && c.heroId ? c.heroId : null,
           kills: c.kills || 0, structs: c.structs || 0, captures: c.captures || 0, heals: Math.round(c.heals || 0),
           score: (c.kills || 0) * 10 + (c.structs || 0) * 15 + (c.captures || 0) * 20 + Math.floor((c.heals || 0) / 35)
         }))
@@ -1137,7 +1139,10 @@ window.InkIron = window.InkIron || {};
         if (cmd.team !== team) continue;
         const near = dist(cmd.x, cmd.y, sec.x, sec.y) < 260;
         cmd.bolts += near ? bonus : Math.round(bonus * 0.30);
-        if (near) cmd.ultCharge = Math.min(100, cmd.ultCharge + 16);
+        if (near) {
+          cmd.captures = (cmd.captures || 0) + 1;
+          cmd.ultCharge = Math.min(100, cmd.ultCharge + 16);
+        }
       }
 
       for (const pad of sec.pads) {

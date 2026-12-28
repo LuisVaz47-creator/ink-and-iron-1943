@@ -1379,6 +1379,44 @@ window.InkIron = window.InkIron || {};
       osc.start(now);
       osc.stop(now + 1.22);
     }
+
+    // Vintage 1943 Press Camera Flashbulb ("CLICK-POOF!") + Paper Slap for Victory Front Page!
+    playCameraFlash() {
+      if (this.muted) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const out = this._out();
+      const now = ctx.currentTime;
+
+      // 1. Crisp mechanical shutter click
+      const clk = ctx.createOscillator();
+      const cg = ctx.createGain();
+      clk.type = "square";
+      clk.frequency.setValueAtTime(1450, now);
+      clk.frequency.exponentialRampToValueAtTime(320, now + 0.032);
+      cg.gain.setValueAtTime(0.14, now);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      clk.connect(cg).connect(out);
+      clk.start(now); clk.stop(now + 0.04);
+
+      // 2. Classic magnesium flashbulb "POOF-SIZZLE!"
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1900, now + 0.025);
+      bp.frequency.exponentialRampToValueAtTime(520, now + 0.34);
+      bp.Q.value = 0.85;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now + 0.02);
+      ng.gain.linearRampToValueAtTime(0.26, now + 0.045);
+      ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
+      src.connect(bp).connect(ng).connect(out);
+      src.start(now + 0.02); src.stop(now + 0.40);
+
+      // 3. Newspaper front-page spin snap
+      this._playPaperSnap(now + 0.10);
+    }
   }
 
   ns.Audio = new VintageAudio();

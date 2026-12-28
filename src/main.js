@@ -289,33 +289,118 @@
     closeRadial();
     $("touch-controls").classList.add("hidden");
     $("end-screen").classList.remove("hidden");
+    ns.Audio.playCameraFlash();
+
     const mins = Math.floor((res.duration || 0) / 60);
     const secs = Math.floor((res.duration || 0) % 60);
-    $("end-duration").textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    const durStr = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    const mapTitle = (engine && engine.mapDef && engine.mapDef.name ? engine.mapDef.name.split("(")[0].trim() : "EL FRENTE").toUpperCase();
+    const mapMeta = $("end-map-meta");
+    if (mapMeta) mapMeta.innerHTML = `${mapTitle} · <b id="end-duration">${durStr}</b> · 2 BONOS ⚙`;
+    else if ($("end-duration")) $("end-duration").textContent = durStr;
+
     const myTeam = engine ? engine.getLocalTeam() : "ally";
     const iWon = res.winner === myTeam;
-    $("end-headline").textContent = iWon ? "¡VICTORIA EN EL FRENTE!" : "DERROTA EN LA TRINCHERA";
-    $("end-subline").textContent = res.reason;
-
-    const st = res.stats || (engine ? engine.stats : { kills: 0, structuresBuilt: 0, sectorsCaptured: 0, tanksSpawned: 0 });
-    $("end-stats").innerHTML = `
-      <div class="stat-tile"><div class="stat-label">BAJAS</div><div class="stat-val">${st.kills}</div></div>
-      <div class="stat-tile"><div class="stat-label">ESTRUCTURAS</div><div class="stat-val">${st.structuresBuilt}</div></div>
-      <div class="stat-tile"><div class="stat-label">SECTORES</div><div class="stat-val">${st.sectorsCaptured}</div></div>
-      <div class="stat-tile"><div class="stat-label">TANQUES</div><div class="stat-val">${st.tanksSpawned}</div></div>
-    `;
     const board = res.scoreboard || (engine && engine.getScoreboard ? engine.getScoreboard() : []);
+    const winners = Array.isArray(board) ? board.filter(r => r.team === res.winner) : [];
+    const losers = Array.isArray(board) ? board.filter(r => r.team !== res.winner) : [];
+
+    const mvp = winners[0] || board[0] || {
+      name: (engine && engine.getLocalCommander() ? engine.getLocalCommander().name : "COMANDANTE"),
+      team: res.winner || "ally",
+      faction: (engine && engine.getLocalCommander() ? engine.getLocalCommander().factionId : "star"),
+      kills: (res.stats && res.stats.kills) || 0,
+      structs: (res.stats && res.stats.structuresBuilt) || 0,
+      captures: (res.stats && res.stats.sectorsCaptured) || 0,
+      heals: 0,
+      score: 100
+    };
+    const loserTarget = losers[losers.length - 1] || losers[0] || null;
+    const facKey = (mvp.faction && ns.FACTIONS[mvp.faction]) ? mvp.faction : "star";
+    const facDef = ns.FACTIONS[facKey] || ns.FACTIONS.star;
+    const heroKey = (mvp.heroId && ns.HEROES && ns.HEROES[mvp.heroId]) ? mvp.heroId : null;
+    const heroDef = heroKey ? ns.HEROES[heroKey] : null;
+    const cleanMvpName = String(mvp.name || "COMANDANTE").replace(/^🤖\s*/, "").toUpperCase();
+    const cleanLoserName = loserTarget ? String(loserTarget.name || "EL RIVAL").replace(/^🤖\s*/, "").toUpperCase() : "EL BANDO RIVAL";
+
+    // Dynamic funny 1943 press headline & stat-driven roast quote!
+    let quote = "«¡No fue suerte, fue pura tuerca y puntería!»";
+    if (heroKey === "pyro") quote = "«¡Se les quemaron las papas en pleno frente!»";
+    else if (heroKey === "ghost") quote = "«Nunca supieron ni de dónde les llegó el disparo.»";
+    else if (heroKey === "colossus") quote = "«¡Me tiraron con todo y ni me despeinaron el acero!»";
+    else if ((mvp.heals || 0) >= 240) quote = `«¡A todos les puse curita en pleno bombardeo (${mvp.heals} HP sanados)!»`;
+    else if ((mvp.kills || 0) >= 12) quote = `«¡${mvp.kills} bajas y ni me despeiné el casco!»`;
+    else if ((mvp.captures || 0) >= 4) quote = `«¡Primero tomo las ${mvp.captures} zonas y luego pregunto!»`;
+    else if ((mvp.structs || 0) >= 6) quote = `«¡Les levanté ${mvp.structs} obras en sus narices!»`;
+    else if (facKey === "iron") quote = "«¿Qué búnker? Yo solo vi polvo y tuercas volando.»";
+    else if (facKey === "winter") quote = "«¡Más tanques y menos quejas, camaradas!»";
+    else if (facKey === "fog") quote = "«¡Curitas para mi equipo y humo para el rival!»";
+
+    const frontpageEl = document.querySelector(".bw-frontpage");
+    if (frontpageEl) frontpageEl.classList.toggle("legendary-hero", !!heroKey);
+
+    $("end-headline").textContent = heroDef
+      ? (iWon ? `¡HÉROE INVICTO! ${cleanMvpName} ARRASÓ COMO ${heroDef.name.split(" ")[0].toUpperCase()}` : `¡CAOS EN PORTADA! ${cleanMvpName} SOBREVIVIÓ COMO HÉROE AS`)
+      : (iWon ? `¡VICTORIA TOTAL! ${cleanMvpName} CONQUISTA EL FRENTE` : `¡DERROTA EN PORTADA! ${cleanMvpName} SE LLEVA LA FOTO`);
+    $("end-subline").textContent = `${quote} — ${res.reason}`;
+
+    // Swap authentic B&W concept-art press photo (Secret Hero Easter Egg if MVP finished alive as Hero, otherwise Faction!)
+    const photoKey = heroKey || facKey;
+    const imgEl = $("end-press-photo");
+    if (imgEl) {
+      imgEl.src = `images/press_${photoKey}.jpg?v=24`;
+      imgEl.alt = `Foto de prensa de ${heroDef ? heroDef.name : facDef.name}`;
+    }
+    const wrapEl = imgEl ? imgEl.parentElement : null;
+    if (wrapEl) {
+      const mapId = (engine && engine.mapDef && engine.mapDef.id) || "grandfront";
+      wrapEl.className = `bw-halftone-wrap map-${mapId}`;
+    }
+    const tagEl = $("end-photo-tag");
+    if (tagEl) {
+      tagEl.textContent = heroDef
+        ? `★ EDICIÓN LEGENDARIA · ${heroDef.name.toUpperCase()}`
+        : `FOTO DE PRENSA · ${facDef.short.toUpperCase()}`;
+    }
+
+    const flashEl = $("end-camera-flash");
+    if (flashEl) {
+      flashEl.classList.remove("pop");
+      void flashEl.offsetWidth;
+      flashEl.classList.add("pop");
+    }
+
+    const capEl = $("end-photo-caption");
+    if (capEl) {
+      const roleLabel = heroDef ? heroDef.name : facDef.short;
+      capEl.innerHTML = iWon
+        ? `<b>EXCLUSIVA:</b> ${cleanMvpName} (${roleLabel}) posa triunfal tras ${mvp.kills} bajas mientras ${cleanLoserName} y los derrotados sacan banderita blanca al fondo.`
+        : `<b>BOCHORNO EN EL FRENTE:</b> ${cleanMvpName} (${roleLabel}) presume su triunfo en primera plana mientras ${cleanLoserName} y su escuadrón terminan viendo estrellitas.`;
+    }
+
+    if ($("end-mvp-name")) $("end-mvp-name").textContent = mvp.name;
+    if ($("end-mvp-faction")) $("end-mvp-faction").textContent = heroDef ? `⭐ ${heroDef.name} (${facDef.short})` : facDef.name;
+    if ($("end-mvp-stamp")) $("end-mvp-stamp").innerHTML = heroDef ? "HÉROE AS<br/>INVICTO" : (iWon ? "MEDALLA<br/>DE TINTA" : "EXIGEN<br/>REVANCHA");
+
+    const showHeals = (mvp.heals || 0) >= 120 || facKey === "fog";
+    $("end-stats").innerHTML = `
+      <div class="bw-stat-cell"><div class="bw-stat-num">${mvp.kills || 0}</div><div class="bw-stat-lbl">BAJAS</div></div>
+      <div class="bw-stat-cell"><div class="bw-stat-num">${mvp.captures || 0}</div><div class="bw-stat-lbl">ZONAS</div></div>
+      <div class="bw-stat-cell"><div class="bw-stat-num">${showHeals ? (mvp.heals || 0) : (mvp.structs || 0)}</div><div class="bw-stat-lbl">${showHeals ? "CURAS" : "OBRAS"}</div></div>
+      <div class="bw-stat-cell dark"><div class="bw-stat-num">${mvp.score || 0}</div><div class="bw-stat-lbl">PTS</div></div>
+    `;
+
     const mvpWrap = $("end-mvp-wrap");
     const mvpBoard = $("end-mvp-board");
     if (Array.isArray(board) && board.length > 0 && mvpWrap && mvpBoard) {
       mvpWrap.classList.remove("hidden");
       mvpBoard.innerHTML = `<div class="mvp-row head"><span>COMANDANTE</span><span>BAJAS</span><span>OBRAS</span><span>ZONAS</span><span>CURA</span></div>`;
       board.slice(0, 8).forEach((r, idx) => {
-        const dot = r.team === "ally" ? "🔵" : "🔴";
-        const crown = idx === 0 ? "🏆 " : "";
+        const tag = r.team === "ally" ? "[AZ]" : "[RJ]";
+        const crown = r === mvp ? "★ " : "";
         const row = document.createElement("div");
-        row.className = "mvp-row" + (idx === 0 ? " crown" : "");
-        row.innerHTML = `<span>${crown}${dot} ${r.name}</span><span>${r.kills}</span><span>${r.structs}</span><span>${r.captures}</span><span>${r.heals}</span>`;
+        row.className = "mvp-row" + (r === mvp ? " crown" : "");
+        row.innerHTML = `<span>${crown}${tag} ${r.name}</span><span>${r.kills}</span><span>${r.structs}</span><span>${r.captures}</span><span>${r.heals}</span>`;
         mvpBoard.appendChild(row);
       });
     } else if (mvpWrap) {
