@@ -28,6 +28,7 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("application/json", ".json")
 mimetypes.add_type("image/png", ".png")
 mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("audio/mpeg", ".mp3")
 
 
 def get_lan_ip() -> str:

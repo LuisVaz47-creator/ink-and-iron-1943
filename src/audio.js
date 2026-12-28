@@ -27,6 +27,10 @@ window.InkIron = window.InkIron || {};
       this.warEventTimer = null;
       this.ambienceGain = null;
       this.rumbleGain = null;
+      this.duckUntil = 0;
+      this.voiceBuffers = {};
+      this._voicesLoading = false;
+      this._tubeCurve = null;
 
       // SFX rate limiters
       this._lastShotMs = 0;
@@ -56,15 +60,10 @@ window.InkIron = window.InkIron || {};
       if (this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
-      // Pre-warm Web Speech API on user gesture so Chrome/Android/iOS never block the 1940s announcer!
-      if (!this._ttsWarmed && "speechSynthesis" in window) {
-        this._ttsWarmed = true;
-        try {
-          window.speechSynthesis.getVoices();
-          const warm = new SpeechSynthesisUtterance("");
-          warm.volume = 0;
-          window.speechSynthesis.speak(warm);
-        } catch (_) {}
+      // Preload 1943 Radio Announcer MP3 clips cleanly into Web Audio buffers (0ms playback lag!)
+      if (!this._voicesLoading) {
+        this._voicesLoading = true;
+        this._preloadVoiceClips();
       }
       if (this.mode === "battle" && this.ambienceNodes.length === 0) {
         this._startAmbience(this.mapId);
@@ -194,6 +193,10 @@ window.InkIron = window.InkIron || {};
       this.ambienceNodes = [];
       this.ambienceGain = null;
       this.rumbleGain = null;
+      this.duckUntil = 0;
+      this.voiceBuffers = {};
+      this._voicesLoading = false;
+      this._tubeCurve = null;
     }
 
     _syncAmbienceVolume() {
@@ -545,7 +548,7 @@ window.InkIron = window.InkIron || {};
       if (!this.muted && !this.musicMuted && this.ctx && this.ctx.state === "running") {
         if (this.mode === "menu") {
           this._playMenuBootcampStep(this.step);
-        } else {
+        } else if (performance.now() >= this.duckUntil) {
           const warMode = this.combatHeat > 0.34 || this.situation === "combat" || this.situation === "blitz" || this.situation === "danger" || this.heroActive;
           const panic = this.situation === "blitz" || this.situation === "danger";
           if (this.mapId === "clocktower") this._playUrbanBattleStep(this.step, warMode);
@@ -782,8 +785,136 @@ window.InkIron = window.InkIron || {};
     }
 
     // =========================================================================
-    //  1940s RADIO NEWSREEL "EXTRA! EXTRA!" TELEGRAPH + FANFARE + ANNOUNCER!
+    //  1940s RADIO NEWSREEL "EXTRA! EXTRA!" — AUTHENTIC BBC MORSE "V" + FANFARES
     // =========================================================================
+    _playAuthenticMorseV(startTime, freq = 760) {
+      const ctx = this.ctx, out = this._out();
+      const pattern = [[0.00, 0.065], [0.11, 0.065], [0.22, 0.065], [0.34, 0.240]]; // Real WWII BBC "V" (... —)
+      const staticSrc = ctx.createBufferSource();
+      staticSrc.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass"; bp.frequency.value = 1450; bp.Q.value = 2.4;
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.001, startTime);
+      sg.gain.linearRampToValueAtTime(0.035, startTime + 0.04);
+      sg.gain.setValueAtTime(0.030, startTime + 0.62);
+      sg.gain.exponentialRampToValueAtTime(0.0006, startTime + 0.80);
+      staticSrc.connect(bp).connect(sg).connect(out);
+      staticSrc.start(startTime); staticSrc.stop(startTime + 0.82);
+
+      pattern.forEach(([off, dur]) => {
+        const t = startTime + off;
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0005, t);
+        g.gain.linearRampToValueAtTime(0.24, t + 0.007);
+        g.gain.setValueAtTime(0.24, t + dur - 0.009);
+        g.gain.linearRampToValueAtTime(0.0005, t + dur);
+        osc.connect(g).connect(out);
+        osc.start(t); osc.stop(t + dur + 0.01);
+      });
+    }
+
+    _playPaperSnap(startTime) {
+      const ctx = this.ctx, out = this._out();
+      const s = ctx.createBufferSource(); s.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
+      bp.frequency.setValueAtTime(600, startTime);
+      bp.frequency.exponentialRampToValueAtTime(2400, startTime + 0.14);
+      bp.Q.value = 1.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, startTime);
+      g.gain.linearRampToValueAtTime(0.16, startTime + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0008, startTime + 0.18);
+      s.connect(bp).connect(g).connect(out);
+      s.start(startTime); s.stop(startTime + 0.20);
+    }
+
+    _playCinemaBrass(freq, dur, vol, delay = 0) {
+      const ctx = this.ctx, out = this._out(), t = ctx.currentTime + delay;
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      o1.type = "sawtooth"; o2.type = "triangle";
+      o1.frequency.setValueAtTime(freq, t);
+      o2.frequency.setValueAtTime(freq * 0.5, t);
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(freq * 3.8, t);
+      lp.frequency.exponentialRampToValueAtTime(freq * 1.9, t + dur);
+      lp.Q.value = 1.2;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.022);
+      g.gain.setValueAtTime(vol * 0.88, t + dur * 0.72);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o1.connect(lp); o2.connect(lp); lp.connect(g).connect(out);
+      o1.start(t); o2.start(t); o1.stop(t + dur + 0.03); o2.stop(t + dur + 0.03);
+    }
+
+    _preloadVoiceClips() {
+      if (!this.ctx) return;
+      const clips = {
+        pyro: "/audio/extra_pyro.mp3",
+        ghost: "/audio/extra_ghost.mp3",
+        colossus: "/audio/extra_colossus.mp3",
+        hero_down: "/audio/extra_hero_down.mp3",
+        hq_alert: "/audio/extra_hq_alert.mp3",
+        blitz: "/audio/extra_blitz.mp3"
+      };
+      Object.entries(clips).forEach(([key, url]) => {
+        fetch(url)
+          .then(r => (r.ok ? r.arrayBuffer() : null))
+          .then(ab => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+          .then(buf => { if (buf) this.voiceBuffers[key] = buf; })
+          .catch(() => {});
+      });
+    }
+
+    _getTubeCurve() {
+      if (this._tubeCurve) return this._tubeCurve;
+      const n = 256, curve = new Float32Array(n), k = 22;
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / n - 1;
+        curve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+      }
+      this._tubeCurve = curve;
+      return curve;
+    }
+
+    // Authentic 1943 AM Tube Radio Broadcast Chain for ElevenLabs Announcer Clips!
+    _playRadioVoiceClip(key, delaySec = 0.95) {
+      const buf = this.voiceBuffers[key];
+      if (!buf || !this.ctx || this.muted) return 0;
+      const ctx = this.ctx, out = this._out();
+      const startAt = ctx.currentTime + delaySec;
+      const speed = 1.06;
+      const dur = buf.duration / speed;
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = speed;
+
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 470;
+      const mid = ctx.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1550; mid.Q.value = 1.4; mid.gain.value = 7.2;
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2650;
+      const shaper = ctx.createWaveShaper(); shaper.curve = this._getTubeCurve(); shaper.oversample = "2x";
+      const g = ctx.createGain(); g.gain.value = 1.25;
+
+      src.connect(hp).connect(mid).connect(lp).connect(shaper).connect(g).connect(out);
+      src.start(startAt);
+
+      // Subtle warm AM static bed while Clyde broadcasts
+      const stat = ctx.createBufferSource(); stat.buffer = this.noiseBuffer; stat.loop = true;
+      const sbp = ctx.createBiquadFilter(); sbp.type = "bandpass"; sbp.frequency.value = 1650; sbp.Q.value = 2.0;
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.001, startAt);
+      sg.gain.linearRampToValueAtTime(0.024, startAt + 0.06);
+      sg.gain.setValueAtTime(0.022, startAt + Math.max(0.1, dur - 0.12));
+      sg.gain.exponentialRampToValueAtTime(0.0005, startAt + dur + 0.06);
+      stat.connect(sbp).connect(sg).connect(out);
+      stat.start(startAt); stat.stop(startAt + dur + 0.08);
+      return dur;
+    }
+
     playExtraNewsreel(headline) {
       if (this.muted) return;
       const ctx = this.ensureContext();
@@ -791,44 +922,73 @@ window.InkIron = window.InkIron || {};
       const out = this._out();
       const now = ctx.currentTime;
 
-      // 1) Punchy 1940s Morse telegraph / teletype bursts (dit-dit-dah-dit-dit!)
-      [0, 0.075, 0.15, 0.28, 0.355].forEach((off, idx) => {
-        const osc = ctx.createOscillator(), g = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(1140, now + off);
-        const dur = idx === 2 ? 0.10 : 0.055;
-        g.gain.setValueAtTime(0.14, now + off);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + off + dur);
-        osc.connect(g).connect(out);
-        osc.start(now + off); osc.stop(now + off + dur + 0.01);
-      });
+      const txt = String(headline || "").toUpperCase();
+      let voiceKey = null;
+      if (/CAYÓ|CAYO|CAÍDO|CAIDO/.test(txt) && /PYRO|FANTASMA|COLOSO|HÉROE|HEROE/.test(txt)) {
+        voiceKey = "hero_down";
+      } else if (/PYRO|LANZALLAMAS/.test(txt)) {
+        voiceKey = "pyro";
+      } else if (/FANTASMA|FRANCOTIRADOR|SNIPER/.test(txt)) {
+        voiceKey = "ghost";
+      } else if (/COLOSO|BLINDADO/.test(txt) && !/ESCALADA/.test(txt)) {
+        voiceKey = "colossus";
+      } else if (/MUERTE SÚBITA|MUERTE SUBITA|ÚLTIMA EDICIÓN|ULTIMA EDICION/.test(txt)) {
+        voiceKey = "blitz";
+      } else if (/HQ|CUARTEL|ESCUDO|EMERGENCIA|CRÍTICO|CRITICO|ALERTA/.test(txt)) {
+        voiceKey = "hq_alert";
+      }
 
-      // 2) Loud, iconic 1940s Fox Movietone Newsreel Brass Fanfare (ta-da-da-DAAA!)
-      this._playBrass(349.23, 0.12, 0.22, null, 2.0, 0.40);
-      this._playBrass(466.16, 0.12, 0.24, null, 2.0, 0.52);
-      this._playBrass(587.33, 0.12, 0.25, null, 2.0, 0.64);
-      this._playBrass(698.46, 0.46, 0.27, null, 1.9, 0.76);
-      this._playTimpani(116.54, 0.48, 0.28);
-      this._playDistantRadioCrackle(now + 0.38);
+      const isHero = voiceKey === "pyro" || voiceKey === "ghost" || voiceKey === "colossus" || voiceKey === "hero_down";
+      const isAlert = voiceKey === "blitz" || voiceKey === "hq_alert" || /DOMINACIÓN|DOMINACION/.test(txt);
 
-      // 3) Vintage 1940s Radio Announcer voice (synchronous + strong ref prevents Chrome silent GC bug!)
-      try {
-        if ("speechSynthesis" in window && headline) {
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.resume();
-          const clean = String(headline).replace(/[¡!⭐🔥🎯⚙️📰📻·]/g, " ").replace(/\s+/g, " ").trim();
-          const utt = new SpeechSynthesisUtterance(`¡Extra, extra! ${clean}`);
-          utt.lang = "es-MX";
-          utt.rate = 1.18;
-          utt.pitch = 0.94;
-          utt.volume = 1.0;
-          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-          const esVoice = voices.find(v => /es[-_](MX|US|419|ES)/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang));
-          if (esVoice) utt.voice = esVoice;
-          this._currentUtterance = utt; // Strong reference avoids Chrome mid-speech GC!
-          window.speechSynthesis.speak(utt);
-        }
-      } catch (_) {}
+      const voiceDur = voiceKey ? this._playRadioVoiceClip(voiceKey, 1.02) : 0;
+      const totalDuckSec = Math.max(2.1, voiceDur > 0 ? (1.15 + voiceDur) : 2.1);
+
+      // Duck battle music & ambience cleanly while Morse + Fanfare + Clyde 1943 Radio play!
+      this.duckUntil = performance.now() + totalDuckSec * 1000;
+      if (this.ambienceGain) {
+        this.ambienceGain.gain.setTargetAtTime(0.05, now, 0.04);
+        this.ambienceGain.gain.setTargetAtTime(this.musicMuted ? 0.0001 : 0.36, now + totalDuckSec - 0.15, 0.25);
+      }
+      if (this.rumbleGain) {
+        this.rumbleGain.gain.setTargetAtTime(0.025, now, 0.04);
+        this.rumbleGain.gain.setTargetAtTime(this.musicMuted ? 0.0001 : 0.14, now + totalDuckSec - 0.15, 0.25);
+      }
+
+      this._playPaperSnap(now);
+
+      if (isHero) {
+        this._playAuthenticMorseV(now + 0.04, 780);
+        [0, 0.045, 0.09, 0.135, 0.18].forEach((off, i) => this._playWarSnare(0.06 + i * 0.015, false, 0.44 + off));
+        this._playCinemaBrass(392.00, 0.13, 0.20, 0.62);
+        this._playCinemaBrass(523.25, 0.13, 0.22, 0.75);
+        this._playCinemaBrass(659.25, 0.14, 0.24, 0.88);
+        this._playCinemaBrass(783.99, 0.48, 0.24, 1.00);
+        this._playTimpani(130.81, 0.50, 0.26);
+      } else if (isAlert) {
+        this._playAuthenticMorseV(now + 0.04, 860);
+        const osc = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+        osc.type = "sawtooth"; lp.type = "lowpass"; lp.frequency.value = 980;
+        osc.frequency.setValueAtTime(310, now + 0.56);
+        osc.frequency.linearRampToValueAtTime(520, now + 0.82);
+        osc.frequency.linearRampToValueAtTime(290, now + 1.06);
+        g.gain.setValueAtTime(0.001, now + 0.56);
+        g.gain.linearRampToValueAtTime(0.14, now + 0.68);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 1.08);
+        osc.connect(lp).connect(g).connect(out);
+        osc.start(now + 0.56); osc.stop(now + 1.10);
+        this._playCinemaBrass(293.66, 0.20, 0.21, 0.60);
+        this._playCinemaBrass(277.18, 0.38, 0.22, 0.82);
+        this._playTimpani(73.42, 0.45, 0.28);
+      } else {
+        this._playAuthenticMorseV(now + 0.04, 740);
+        [0, 0.045, 0.09, 0.135, 0.18].forEach((off, i) => this._playWarSnare(0.06 + i * 0.015, false, 0.44 + off));
+        this._playCinemaBrass(349.23, 0.12, 0.20, 0.62);
+        this._playCinemaBrass(466.16, 0.12, 0.22, 0.74);
+        this._playCinemaBrass(587.33, 0.12, 0.24, 0.86);
+        this._playCinemaBrass(698.46, 0.46, 0.25, 0.98);
+        this._playTimpani(116.54, 0.48, 0.26);
+      }
     }
 
     _playBrass(freq, dur, vol, bendTo = null, muteQ = 2.4, delay = 0) {
