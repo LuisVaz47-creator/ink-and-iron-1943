@@ -27,6 +27,8 @@ mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("application/json", ".json")
 mimetypes.add_type("image/png", ".png")
+mimetypes.add_type("image/jpeg", ".jpg")
+mimetypes.add_type("image/jpeg", ".jpeg")
 mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("audio/mpeg", ".mp3")
 

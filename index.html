@@ -10,9 +10,9 @@
   <meta name="theme-color" content="#171512" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
-  <link rel="manifest" href="manifest.json?v=21" />
+  <link rel="manifest" href="manifest.json?v=23" />
   <title>INK &amp; IRON: 1943 — Guerra Táctica 4v4</title>
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body>
   <div id="game-shell">
@@ -484,21 +484,53 @@
       </div>
     </section>
 
-    <!-- VICTORY / DEFEAT NEWSPAPER FRONT PAGE -->
+    <!-- VICTORY / DEFEAT B&W 1943 NEWSPAPER FRONT PAGE -->
     <section id="end-screen" class="modal-backdrop hidden">
-      <div class="newspaper-sheet end-paper-sheet">
-        <div class="masthead-meta">
-          <span>📰 EL DIARIO DEL FRENTE · EDICIÓN EXTRAORDINARIA</span>
-          <span id="end-duration">09:45</span>
+      <div class="newspaper-sheet end-paper-sheet bw-frontpage">
+        <div class="bw-top-meta">
+          <span>NO. 1943 · EDICIÓN EXTRAORDINARIA</span>
+          <span id="end-map-meta">EL DIARIO DEL FRENTE · <b id="end-duration">09:45</b></span>
         </div>
-        <h2 id="end-headline" class="game-title small">¡VICTORIA EN EL FRENTE!</h2>
-        <p id="end-subline" class="pause-sub">El Equipo Azul demolió el Cuartel General enemigo.</p>
-        <div id="end-stats" class="stats-grid"></div>
-        <div id="end-mvp-wrap" class="mvp-wrap hidden">
-          <div class="mvp-heading">🏆 CUADRO DE HONOR · MARCADOR DE LA BATALLA</div>
-          <div id="end-mvp-board" class="mvp-board"></div>
+        <div class="bw-masthead-bar">★ THE INK &amp; IRON CHRONICLE · EL DIARIO DEL FRENTE ★</div>
+
+        <div class="bw-headline-block">
+          <h2 id="end-headline" class="bw-headline">¡VICTORIA EN EL FRENTE!</h2>
+          <p id="end-subline" class="bw-kicker">El Equipo Azul demolió el Cuartel General enemigo.</p>
         </div>
-        <div class="pause-actions">
+
+        <div class="bw-press-grid">
+          <div class="bw-photo-col">
+            <div class="bw-photo-frame">
+              <div class="bw-halftone-wrap">
+                <img id="end-press-photo" class="bw-press-img" src="images/press_star.jpg" alt="Foto de prensa 1943" />
+                <div id="end-photo-tag" class="bw-photo-tag">FOTO DE PRENSA · 1943</div>
+                <div id="end-camera-flash" class="bw-camera-flash"></div>
+              </div>
+              <p id="end-photo-caption" class="bw-photo-caption"></p>
+            </div>
+          </div>
+
+          <div class="bw-info-col">
+            <div class="bw-mvp-box">
+              <div class="bw-mvp-top">
+                <div class="bw-mvp-id">
+                  <div class="bw-mvp-kicker">★ HÉROE DE PORTADA (MVP)</div>
+                  <div id="end-mvp-name" class="bw-mvp-name">COMANDANTE</div>
+                  <div id="end-mvp-faction" class="bw-mvp-faction">Asalto · Brigada Estrella</div>
+                </div>
+                <div id="end-mvp-stamp" class="bw-stamp">MEDALLA<br/>DE TINTA</div>
+              </div>
+              <div id="end-stats" class="bw-stats-grid"></div>
+            </div>
+
+            <div id="end-mvp-wrap" class="mvp-wrap bw-mvp-wrap hidden">
+              <div class="mvp-heading bw-board-head">🏆 CUADRO DE HONOR · MARCADOR</div>
+              <div id="end-mvp-board" class="mvp-board"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pause-actions bw-actions">
           <button id="btn-play-again" class="ink-btn primary">¡Revancha Inmediata!</button>
           <button id="btn-end-menu" class="ink-btn">Volver al Menú / Sala Familiar</button>
         </div>
@@ -506,11 +538,11 @@
     </section>
   </div>
 
-  <script src="src/config.js?v=21"></script>
-  <script src="src/audio.js?v=21"></script>
-  <script src="src/network.js?v=21"></script>
-  <script src="src/engine.js?v=21"></script>
-  <script src="src/renderer.js?v=21"></script>
-  <script src="src/main.js?v=21"></script>
+  <script src="src/config.js?v=23"></script>
+  <script src="src/audio.js?v=23"></script>
+  <script src="src/network.js?v=23"></script>
+  <script src="src/engine.js?v=23"></script>
+  <script src="src/renderer.js?v=23"></script>
+  <script src="src/main.js?v=23"></script>
 </body>
 </html>

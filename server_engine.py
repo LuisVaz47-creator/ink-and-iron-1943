@@ -1735,6 +1735,7 @@ class ServerMatchEngine:
             score = c["kills"] * 10 + c["structs"] * 15 + c["captures"] * 20 + int(c["heals"] // 35)
             rows.append({
                 "name": c["name"], "team": c["team"], "isBot": c["isBot"], "faction": c["factionId"],
+                "heroId": c["heroId"] if (c["alive"] and c["heroId"]) else None,
                 "kills": c["kills"], "structs": c["structs"], "captures": c["captures"], "heals": round(c["heals"]),
                 "score": score,
             })
