@@ -353,7 +353,7 @@
     const photoKey = heroKey || facKey;
     const imgEl = $("end-press-photo");
     if (imgEl) {
-      imgEl.src = `images/press_${photoKey}.jpg?v=26`;
+      imgEl.src = `images/press_${photoKey}.jpg?v=27`;
       imgEl.alt = `Foto de prensa de ${heroDef ? heroDef.name : facDef.name}`;
     }
     const wrapEl = imgEl ? imgEl.parentElement : null;
@@ -1384,13 +1384,13 @@
             ns.Audio.setSituation(st.situation, st.combatHeat, st.heroActive);
           }
 
-          // Online clients send lightweight input at ~15 Hz to authoritative server
+          // Online clients send lightweight droppable input at ~14 Hz (anti-bufferbloat!)
           if (matchMode === "online") {
             netSyncTimer += dt;
             const active = localInp.firing || Math.abs(localInp.moveX) > 0.05 || Math.abs(localInp.moveY) > 0.05;
-            if (netSyncTimer >= (active ? 0.065 : 0.18)) {
+            if (netSyncTimer >= (active ? 0.07 : 0.25)) {
               netSyncTimer = 0;
-              ns.Net.send({ type: "input", inp: localInp });
+              ns.Net.send({ type: "input", inp: localInp }, true);
             }
           }
 

@@ -441,7 +441,7 @@ class RoomManager:
         mtype = msg.get("type")
 
         if mtype == "ping":
-            ws.send_json({"type": "pong", "ts": msg.get("ts", 0)}, droppable=True)
+            ws.send_json({"type": "pong", "ts": msg.get("ts", 0)}, droppable=False)
             return
 
         if mtype in ("create_room", "join_room", "join"):
@@ -557,6 +557,13 @@ async def handle_connection(reader: asyncio.StreamReader, writer: asyncio.Stream
 
     # WebSocket upgrade on /ws
     if raw_path == "/ws" and headers.get("upgrade", "").lower() == "websocket":
+        # Disable Nagle's algorithm (TCP_NODELAY) to eliminate 40-200ms artificial packet stalls!
+        try:
+            sock = writer.get_extra_info("socket")
+            if sock is not None:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except Exception:
+            pass
         key = headers.get("sec-websocket-key", "")
         accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode("utf-8")).digest()).decode("utf-8")
         handshake = (
@@ -572,7 +579,7 @@ async def handle_connection(reader: asyncio.StreamReader, writer: asyncio.Stream
         ws = WSClient(reader, writer, MANAGER.next_client_id())
         try:
             while not ws.closed:
-                opcode, payload = await asyncio.wait_for(ws.read_message(), timeout=24.0)
+                opcode, payload = await asyncio.wait_for(ws.read_message(), timeout=14.0)
                 if opcode == 0x8:
                     break
                 if opcode == 0x1:
