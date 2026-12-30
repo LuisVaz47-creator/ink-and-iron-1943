@@ -278,7 +278,35 @@ window.InkIron = window.InkIron || {};
       buildTime: 6.0, hp: 540, lv2Hp: 860, lv3Hp: 1320,
       range: 1080, fireRate: 12.5, dmg: 115,
       desc: "Bombardea estructuras y escudos. Nv2 salva triple; Nv3 salva de 4 obuses."
+    },
+    medbay: {
+      id: "medbay", key: "7", icon: "🏥",
+      name: "Puesto Médico", lv2Name: "Hospital Taller Nv2", lv3Name: "Base Sanitaria Nv3",
+      cost: 150, upgradeCost: 250, lv3Cost: 460,
+      buildTime: 3.2, hp: 520, lv2Hp: 840, lv3Hp: 1300,
+      range: 215, lv2Range: 265, lv3Range: 320,
+      healRate: 18, lv2HealRate: 28, lv3HealRate: 40,
+      desc: "Cura tropas/comandantes y repara tanques cercanos. Nv3 también repara edificios."
     }
+  };
+
+  ns.GAME_MODES = {
+    blitz: {
+      id: "blitz",
+      name: "⚡ Blitzkrieg",
+      desc: "Rápido y explosivo · Todo a precio normal desde el segundo 0."
+    },
+    tactical: {
+      id: "tactical",
+      name: "🎖️ Guerra Táctica",
+      desc: "Counters WWII, sectores ⛽/📡/🏭, fases sin candados, barriles y convoy."
+    }
+  };
+
+  ns.SECTOR_PERKS = {
+    fuel:     { icon: "⛽", short: "TANQUES+", desc: "Tanques +25% rápido y anula sobreprecio Fase 1" },
+    radio:    { icon: "📡", short: "APOYOS+",  desc: "Apoyos -25% espera / -15% costo y Ulti +25%" },
+    industry: { icon: "🏭", short: "BONOS+",   desc: "+35% Bonos por segundo en este sector" }
   };
 
   ns.TANKS = {
@@ -299,13 +327,13 @@ window.InkIron = window.InkIron || {};
       sectors: [
         { id: "base_ally_n", name: "Base Norte Azul", x: 640, y: 610, owner: "ally", lane: "north", pads: [{ dx: -95, dy: -85, isGen: true }, { dx: 90, dy: -85, isGen: false }, { dx: 90, dy: 85, isGen: false }] },
         { id: "base_ally_s", name: "Base Sur Azul", x: 640, y: 1430, owner: "ally", lane: "south", pads: [{ dx: -95, dy: 85, isGen: true }, { dx: 90, dy: -85, isGen: false }, { dx: 90, dy: 85, isGen: false }] },
-        { id: "west_n", name: "Puente Noroeste", x: 1280, y: 360, owner: "neutral", lane: "north", pads: [{ dx: 0, dy: -88, isGen: true }, { dx: -105, dy: 60, isGen: false }, { dx: 105, dy: 60, isGen: false }] },
+        { id: "west_n", name: "Puente Noroeste", x: 1280, y: 360, owner: "neutral", lane: "north", perk: "fuel", pads: [{ dx: 0, dy: -88, isGen: true }, { dx: -105, dy: 60, isGen: false }, { dx: 105, dy: 60, isGen: false }] },
         { id: "west_mid", name: "Bulevar Oeste", x: 1220, y: 1020, owner: "neutral", lane: "mid", pads: [{ dx: -95, dy: 0, isGen: true }, { dx: 75, dy: -85, isGen: false }, { dx: 75, dy: 85, isGen: false }] },
-        { id: "west_s", name: "Trinchera Suroeste", x: 1280, y: 1680, owner: "neutral", lane: "south", pads: [{ dx: 0, dy: 88, isGen: true }, { dx: -105, dy: -60, isGen: false }, { dx: 105, dy: -60, isGen: false }] },
-        { id: "center", name: "Isla del Reloj", x: 1800, y: 1020, owner: "neutral", lane: "mid", isCenter: true, pads: [{ dx: 0, dy: -112, isGen: true }, { dx: -120, dy: 0, isGen: false }, { dx: 120, dy: 0, isGen: false }, { dx: 0, dy: 112, isGen: false }] },
-        { id: "east_n", name: "Puente Noreste", x: 2320, y: 360, owner: "neutral", lane: "north", pads: [{ dx: 0, dy: -88, isGen: true }, { dx: -105, dy: 60, isGen: false }, { dx: 105, dy: 60, isGen: false }] },
+        { id: "west_s", name: "Trinchera Suroeste", x: 1280, y: 1680, owner: "neutral", lane: "south", perk: "radio", pads: [{ dx: 0, dy: 88, isGen: true }, { dx: -105, dy: -60, isGen: false }, { dx: 105, dy: -60, isGen: false }] },
+        { id: "center", name: "Isla del Reloj", x: 1800, y: 1020, owner: "neutral", lane: "mid", isCenter: true, perk: "industry", pads: [{ dx: 0, dy: -112, isGen: true }, { dx: -120, dy: 0, isGen: false }, { dx: 120, dy: 0, isGen: false }, { dx: 0, dy: 112, isGen: false }] },
+        { id: "east_n", name: "Puente Noreste", x: 2320, y: 360, owner: "neutral", lane: "north", perk: "fuel", pads: [{ dx: 0, dy: -88, isGen: true }, { dx: -105, dy: 60, isGen: false }, { dx: 105, dy: 60, isGen: false }] },
         { id: "east_mid", name: "Bulevar Este", x: 2380, y: 1020, owner: "neutral", lane: "mid", pads: [{ dx: 95, dy: 0, isGen: true }, { dx: -75, dy: -85, isGen: false }, { dx: -75, dy: 85, isGen: false }] },
-        { id: "east_s", name: "Trinchera Sureste", x: 2320, y: 1680, owner: "neutral", lane: "south", pads: [{ dx: 0, dy: 88, isGen: true }, { dx: -105, dy: -60, isGen: false }, { dx: 105, dy: -60, isGen: false }] },
+        { id: "east_s", name: "Trinchera Sureste", x: 2320, y: 1680, owner: "neutral", lane: "south", perk: "radio", pads: [{ dx: 0, dy: 88, isGen: true }, { dx: -105, dy: -60, isGen: false }, { dx: 105, dy: -60, isGen: false }] },
         { id: "base_enemy_n", name: "Base Norte Roja", x: 2960, y: 610, owner: "enemy", lane: "north", pads: [{ dx: 95, dy: -85, isGen: true }, { dx: -90, dy: -85, isGen: false }, { dx: -90, dy: 85, isGen: false }] },
         { id: "base_enemy_s", name: "Base Sur Roja", x: 2960, y: 1430, owner: "enemy", lane: "south", pads: [{ dx: 95, dy: 85, isGen: true }, { dx: -90, dy: -85, isGen: false }, { dx: -90, dy: 85, isGen: false }] }
       ]
@@ -319,9 +347,9 @@ window.InkIron = window.InkIron || {};
       paperTint: "#eadcb9", roadTint: "#d3be8e", accentTint: "#c2ab78", decorType: "town",
       sectors: [
         { id: "base_ally", name: "Patio Aliado", x: 540, y: 660, owner: "ally", lane: "mid", pads: [{ dx: -95, dy: -85, isGen: true }, { dx: 85, dy: -90, isGen: false }, { dx: 85, dy: 90, isGen: false }] },
-        { id: "north", name: "Ruinas Norte", x: 1200, y: 275, owner: "neutral", lane: "north", pads: [{ dx: 0, dy: -85, isGen: true }, { dx: -105, dy: 55, isGen: false }, { dx: 105, dy: 55, isGen: false }] },
-        { id: "center", name: "Plaza del Reloj", x: 1200, y: 660, owner: "neutral", lane: "mid", isCenter: true, pads: [{ dx: 0, dy: -105, isGen: true }, { dx: -115, dy: 0, isGen: false }, { dx: 115, dy: 0, isGen: false }, { dx: 0, dy: 105, isGen: false }] },
-        { id: "south", name: "Trincheras Sur", x: 1200, y: 1045, owner: "neutral", lane: "south", pads: [{ dx: 0, dy: 85, isGen: true }, { dx: -105, dy: -55, isGen: false }, { dx: 105, dy: -55, isGen: false }] },
+        { id: "north", name: "Ruinas Norte", x: 1200, y: 275, owner: "neutral", lane: "north", perk: "fuel", pads: [{ dx: 0, dy: -85, isGen: true }, { dx: -105, dy: 55, isGen: false }, { dx: 105, dy: 55, isGen: false }] },
+        { id: "center", name: "Plaza del Reloj", x: 1200, y: 660, owner: "neutral", lane: "mid", isCenter: true, perk: "industry", pads: [{ dx: 0, dy: -105, isGen: true }, { dx: -115, dy: 0, isGen: false }, { dx: 115, dy: 0, isGen: false }, { dx: 0, dy: 105, isGen: false }] },
+        { id: "south", name: "Trincheras Sur", x: 1200, y: 1045, owner: "neutral", lane: "south", perk: "radio", pads: [{ dx: 0, dy: 85, isGen: true }, { dx: -105, dy: -55, isGen: false }, { dx: 105, dy: -55, isGen: false }] },
         { id: "flank_ally", name: "Puesto Oeste", x: 850, y: 400, owner: "neutral", lane: "north", pads: [{ dx: -80, dy: -65, isGen: true }, { dx: 85, dy: 55, isGen: false }] },
         { id: "flank_enemy", name: "Puesto Este", x: 1550, y: 920, owner: "neutral", lane: "south", pads: [{ dx: 80, dy: 65, isGen: true }, { dx: -85, dy: -55, isGen: false }] },
         { id: "base_enemy", name: "Patio Rival", x: 1860, y: 660, owner: "enemy", lane: "mid", pads: [{ dx: 95, dy: -85, isGen: true }, { dx: -85, dy: -90, isGen: false }, { dx: -85, dy: 90, isGen: false }] }
@@ -336,9 +364,9 @@ window.InkIron = window.InkIron || {};
       paperTint: "#f1f4f6", roadTint: "#dbe3e8", accentTint: "#c4d1da", decorType: "snow",
       sectors: [
         { id: "base_ally", name: "Campamento Oeste", x: 520, y: 660, owner: "ally", lane: "mid", pads: [{ dx: -90, dy: 80, isGen: true }, { dx: 90, dy: -80, isGen: false }, { dx: 90, dy: 80, isGen: false }] },
-        { id: "north", name: "Puente Norte", x: 1200, y: 250, owner: "neutral", lane: "north", pads: [{ dx: 0, dy: -80, isGen: true }, { dx: -110, dy: 50, isGen: false }, { dx: 110, dy: 50, isGen: false }] },
-        { id: "center", name: "Lago Congelado", x: 1200, y: 660, owner: "neutral", lane: "mid", isCenter: true, pads: [{ dx: 0, dy: -105, isGen: true }, { dx: -115, dy: 0, isGen: false }, { dx: 115, dy: 0, isGen: false }, { dx: 0, dy: 105, isGen: false }] },
-        { id: "south", name: "Puente Sur", x: 1200, y: 1070, owner: "neutral", lane: "south", pads: [{ dx: 0, dy: 80, isGen: true }, { dx: -110, dy: -50, isGen: false }, { dx: 110, dy: -50, isGen: false }] },
+        { id: "north", name: "Puente Norte", x: 1200, y: 250, owner: "neutral", lane: "north", perk: "fuel", pads: [{ dx: 0, dy: -80, isGen: true }, { dx: -110, dy: 50, isGen: false }, { dx: 110, dy: 50, isGen: false }] },
+        { id: "center", name: "Lago Congelado", x: 1200, y: 660, owner: "neutral", lane: "mid", isCenter: true, perk: "industry", pads: [{ dx: 0, dy: -105, isGen: true }, { dx: -115, dy: 0, isGen: false }, { dx: 115, dy: 0, isGen: false }, { dx: 0, dy: 105, isGen: false }] },
+        { id: "south", name: "Puente Sur", x: 1200, y: 1070, owner: "neutral", lane: "south", perk: "radio", pads: [{ dx: 0, dy: 80, isGen: true }, { dx: -110, dy: -50, isGen: false }, { dx: 110, dy: -50, isGen: false }] },
         { id: "flank_ally", name: "Cabaña Pinos", x: 840, y: 920, owner: "neutral", lane: "south", pads: [{ dx: -80, dy: 60, isGen: true }, { dx: 85, dy: -55, isGen: false }] },
         { id: "flank_enemy", name: "Búnker Abeto", x: 1560, y: 400, owner: "neutral", lane: "north", pads: [{ dx: 80, dy: -60, isGen: true }, { dx: -85, dy: 55, isGen: false }] },
         { id: "base_enemy", name: "Campamento Este", x: 1880, y: 660, owner: "enemy", lane: "mid", pads: [{ dx: 90, dy: 80, isGen: true }, { dx: -90, dy: -80, isGen: false }, { dx: -90, dy: 80, isGen: false }] }
@@ -353,9 +381,9 @@ window.InkIron = window.InkIron || {};
       paperTint: "#5a6674", roadTint: "#465260", accentTint: "#3a4552", decorType: "harbor", isNight: true,
       sectors: [
         { id: "base_ally", name: "Dársena Oeste", x: 540, y: 660, owner: "ally", lane: "mid", pads: [{ dx: -90, dy: -85, isGen: true }, { dx: 85, dy: -85, isGen: false }, { dx: 85, dy: 85, isGen: false }] },
-        { id: "north", name: "Grúa Norte", x: 1200, y: 280, owner: "neutral", lane: "north", pads: [{ dx: 0, dy: -85, isGen: true }, { dx: -105, dy: 55, isGen: false }, { dx: 105, dy: 55, isGen: false }] },
-        { id: "center", name: "Aduana Central", x: 1200, y: 660, owner: "neutral", lane: "mid", isCenter: true, pads: [{ dx: 0, dy: -105, isGen: true }, { dx: -115, dy: 0, isGen: false }, { dx: 115, dy: 0, isGen: false }, { dx: 0, dy: 105, isGen: false }] },
-        { id: "south", name: "Almacén Sur", x: 1200, y: 1040, owner: "neutral", lane: "south", pads: [{ dx: 0, dy: 85, isGen: true }, { dx: -105, dy: -55, isGen: false }, { dx: 105, dy: -55, isGen: false }] },
+        { id: "north", name: "Grúa Norte", x: 1200, y: 280, owner: "neutral", lane: "north", perk: "fuel", pads: [{ dx: 0, dy: -85, isGen: true }, { dx: -105, dy: 55, isGen: false }, { dx: 105, dy: 55, isGen: false }] },
+        { id: "center", name: "Aduana Central", x: 1200, y: 660, owner: "neutral", lane: "mid", isCenter: true, perk: "industry", pads: [{ dx: 0, dy: -105, isGen: true }, { dx: -115, dy: 0, isGen: false }, { dx: 115, dy: 0, isGen: false }, { dx: 0, dy: 105, isGen: false }] },
+        { id: "south", name: "Almacén Sur", x: 1200, y: 1040, owner: "neutral", lane: "south", perk: "radio", pads: [{ dx: 0, dy: 85, isGen: true }, { dx: -105, dy: -55, isGen: false }, { dx: 105, dy: -55, isGen: false }] },
         { id: "flank_ally", name: "Faro Oeste", x: 870, y: 660, owner: "neutral", lane: "mid", pads: [{ dx: 0, dy: -85, isGen: true }, { dx: 0, dy: 85, isGen: false }] },
         { id: "flank_enemy", name: "Faro Este", x: 1530, y: 660, owner: "neutral", lane: "mid", pads: [{ dx: 0, dy: -85, isGen: true }, { dx: 0, dy: 85, isGen: false }] },
         { id: "base_enemy", name: "Dársena Este", x: 1860, y: 660, owner: "enemy", lane: "mid", pads: [{ dx: 90, dy: -85, isGen: true }, { dx: -85, dy: -85, isGen: false }, { dx: -85, dy: 85, isGen: false }] }

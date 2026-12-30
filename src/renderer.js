@@ -455,9 +455,11 @@ window.InkIron = window.InkIron || {};
         this._drawSectors(ctx, engine, view);
         this._drawPadsAndStructures(ctx, engine, nearestPad, view);
         this._drawCrates(ctx, engine, view);
+        this._drawBarrels(ctx, engine, view);
         this._drawHQsAndShields(ctx, engine, view);
         this._drawCoins(ctx, engine, view);
         this._drawMortarTelegraphs(ctx, engine, view);
+        this._drawConvoys(ctx, engine, view);
         this._drawUnits(ctx, engine, view);
         this._drawSupplyDrops(ctx, engine, view);
         this._drawProjectiles(ctx, engine, view);
@@ -799,7 +801,17 @@ window.InkIron = window.InkIron || {};
           ctx.fillStyle = INK;
           ctx.fillText(sec.name.toUpperCase(), sec.x, sec.y + 34);
         }
-        if (sec.isCenter) {
+        if (engine.isTactical && engine.isTactical() && sec.perk && ns.SECTOR_PERKS && ns.SECTOR_PERKS[sec.perk]) {
+          const pk = ns.SECTOR_PERKS[sec.perk];
+          const lbl = `${pk.icon} ${pk.short}`;
+          if (isNight) {
+            ctx.strokeText(lbl, sec.x, sec.y + 49);
+            ctx.fillStyle = "#ffd86b";
+          } else {
+            ctx.fillStyle = sec.perk === "fuel" ? "#b45309" : (sec.perk === "radio" ? "#1d4ed8" : "#92400e");
+          }
+          ctx.fillText(lbl, sec.x, sec.y + 49);
+        } else if (sec.isCenter) {
           if (isNight) {
             ctx.strokeText("★ BONO EXTRA ★", sec.x, sec.y + 49);
             ctx.fillStyle = "#ffd86b";
@@ -1004,6 +1016,15 @@ window.InkIron = window.InkIron || {};
         ctx.fillStyle = teamCol;
         ctx.beginPath(); ctx.arc(0, -13, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (st.type === "bunker") {
+        // Tactical Trench Cover aura ring (visual cue for -35% incoming damage!)
+        if (st.built && engine.isTactical && engine.isTactical()) {
+          ctx.save();
+          ctx.strokeStyle = st.team === "enemy" ? "rgba(220, 38, 38, 0.28)" : "rgba(37, 99, 235, 0.28)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 7]);
+          ctx.beginPath(); ctx.arc(0, 0, 215, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
         // Concept-Art Concrete Sloped WWII Pillbox Fortress + Sweeping Spotlight Cone!
         if (st.powered && st.built) {
           ctx.save();
@@ -1060,6 +1081,35 @@ window.InkIron = window.InkIron || {};
         ctx.fillStyle = teamCol;
         ctx.fillRect(-10, -11, 16, 22); ctx.strokeRect(-10, -11, 16, 22);
         ctx.restore();
+      } else if (st.type === "medbay") {
+        // Field Hospital & Tank Repair Bay Tent (Cures troops & repairs tanks!)
+        if (st.built && st.powered) {
+          const mdef = ns.STRUCTURES.medbay;
+          const mRad = st.level >= 3 ? mdef.lv3Range : st.level === 2 ? mdef.lv2Range : mdef.range;
+          const pulse = 0.08 + Math.sin(engine.time * 4) * 0.03;
+          ctx.fillStyle = `rgba(34, 197, 94, ${pulse})`;
+          ctx.beginPath(); ctx.arc(0, 0, mRad, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(22, 163, 74, 0.45)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 6]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle = "rgba(23,21,18,0.22)";
+        ctx.fillRect(-22, -14, 48, 34);
+        // Clean white-cream medical canvas tent
+        ctx.fillStyle = st.hitFlash > 0.2 ? "#fff8d6" : "#f5f1e6";
+        ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+        ctx.fillRect(-23, -18, 46, 34); ctx.strokeRect(-23, -18, 46, 34);
+        // Peaked roof ridge & team stripe
+        ctx.fillStyle = teamCol;
+        ctx.fillRect(-23, -18, 46, 7); ctx.strokeRect(-23, -18, 46, 7);
+        // Bold Red Cross Emblem in center
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(-9, -3, 18, 6);
+        ctx.fillRect(-3, -9, 6, 18);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+        ctx.strokeRect(-9, -3, 18, 6);
       }
 
       ctx.restore();
@@ -1084,6 +1134,87 @@ window.InkIron = window.InkIron || {};
         this._drawSmallBar(ctx, 0, -30, 42, 1 - st.buildTimer / st.buildTotal, "#ffd24c");
       } else if (st.hp < st.maxHp) {
         this._drawSmallBar(ctx, 0, -30, 42, st.hp / st.maxHp, teamCol);
+      }
+    }
+
+    _drawBarrels(ctx, engine, view) {
+      if (!engine.barrels || engine.barrels.length === 0) return;
+      for (const b of engine.barrels) {
+        if (!b.alive || !this._inView(b.x, b.y, 40, view)) continue;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        // Ground shadow
+        ctx.fillStyle = "rgba(23,21,18,0.28)";
+        ctx.beginPath(); ctx.ellipse(2, 5, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+        // Red inked cartoon TNT barrel
+        ctx.fillStyle = "#dc2626";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Yellow hazard band & top lid
+        ctx.fillStyle = "#ffd86b";
+        ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = INK;
+        ctx.font = "bold 9px 'Courier New', monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("TNT", 0, 3);
+        // Sputtering spark if damaged!
+        if (b.hp < b.maxHp) {
+          ctx.fillStyle = (Math.floor(engine.time * 18) % 2 === 0) ? "#fff59d" : "#ff6b1a";
+          ctx.beginPath(); ctx.arc(8, -10, 4.5, 0, Math.PI * 2); ctx.fill();
+          this._drawSmallBar(ctx, 0, -21, 28, b.hp / b.maxHp, "#ff9f1c");
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawConvoys(ctx, engine, view) {
+      if (!engine.convoys || engine.convoys.length === 0) return;
+      for (const cv of engine.convoys) {
+        if (!cv.alive || !this._inView(cv.x, cv.y, 70, view)) continue;
+        ctx.save();
+        ctx.translate(cv.x, cv.y);
+        ctx.rotate(cv.angle);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.6;
+        // Shadow
+        ctx.fillStyle = "rgba(23,21,18,0.28)";
+        ctx.fillRect(-30, -16, 62, 36);
+        // Wheels
+        ctx.fillStyle = "#2b2824";
+        for (const [wx, wy] of [[-18, -20], [14, -20], [-18, 13], [14, 13]]) {
+          ctx.fillRect(wx, wy, 12, 7); ctx.strokeRect(wx, wy, 12, 7);
+        }
+        // Armored cargo flatbed
+        ctx.fillStyle = cv.hitFlash > 0.2 ? "#fff8d6" : "#8b7a5a";
+        ctx.fillRect(-28, -16, 40, 32); ctx.strokeRect(-28, -16, 40, 32);
+        // Golden supply crates inside truck bed
+        ctx.fillStyle = "#f5b82e";
+        ctx.fillRect(-23, -11, 14, 10); ctx.strokeRect(-23, -11, 14, 10);
+        ctx.fillRect(-23, 1, 14, 10); ctx.strokeRect(-23, 1, 14, 10);
+        ctx.fillRect(-6, -10, 14, 20); ctx.strokeRect(-6, -10, 14, 20);
+        // Armored cab
+        ctx.fillStyle = "#6e7b62";
+        ctx.fillRect(12, -14, 18, 28); ctx.strokeRect(12, -14, 18, 28);
+        // Windshield & glowing warm headlights
+        ctx.fillStyle = "#d9ecf5";
+        ctx.fillRect(19, -10, 6, 20); ctx.strokeRect(19, -10, 6, 20);
+        ctx.fillStyle = "#fff3a6";
+        ctx.beginPath(); ctx.arc(30, -9, 3.5, 0, Math.PI * 2); ctx.arc(30, 9, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Floating Convoy tag & HP bar (unrotated)
+        ctx.save();
+        ctx.translate(cv.x, cv.y);
+        this._drawSmallBar(ctx, 0, -34, 52, cv.hp / cv.maxHp, "#ffd24c");
+        ctx.font = "bold 10px 'Courier New', monospace";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = INK;
+        ctx.strokeText("🚚 CONVOY", 0, -40);
+        ctx.fillStyle = "#ffd86b";
+        ctx.fillText("🚚 CONVOY", 0, -40);
+        ctx.restore();
       }
     }
 

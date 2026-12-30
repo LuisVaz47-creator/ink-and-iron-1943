@@ -225,12 +225,14 @@
     matchMode = "solo";
     const teamSize = Number($("select-team-size").value) || 4;
     const diff = $("select-difficulty").value;
+    const gMode = $("select-solo-mode") ? $("select-solo-mode").value : "blitz";
     const dur = Number($("select-duration").value) || 600;
     const myName = ($("input-entry-name").value || "").trim() || "Tú";
 
     launchEngine({
       mapId: selectedMap,
       difficulty: diff,
+      gameMode: gMode,
       teamSize,
       matchDuration: dur,
       localPlayerId: "local",
@@ -304,8 +306,11 @@
     const board = res.scoreboard || (engine && engine.getScoreboard ? engine.getScoreboard() : []);
     const winners = Array.isArray(board) ? board.filter(r => r.team === res.winner) : [];
     const losers = Array.isArray(board) ? board.filter(r => r.team !== res.winner) : [];
+    // Human winners ALWAYS take newspaper front-page priority over AI bots (and surviving human Hero gets legendary cover!)
+    const winningHumans = winners.filter(r => !r.isBot);
+    const winningHeroHuman = winningHumans.find(r => !!r.heroId);
 
-    const mvp = winners[0] || board[0] || {
+    const mvp = winningHeroHuman || winningHumans[0] || winners[0] || board[0] || {
       name: (engine && engine.getLocalCommander() ? engine.getLocalCommander().name : "COMANDANTE"),
       team: res.winner || "ally",
       faction: (engine && engine.getLocalCommander() ? engine.getLocalCommander().factionId : "star"),
@@ -348,7 +353,7 @@
     const photoKey = heroKey || facKey;
     const imgEl = $("end-press-photo");
     if (imgEl) {
-      imgEl.src = `images/press_${photoKey}.jpg?v=24`;
+      imgEl.src = `images/press_${photoKey}.jpg?v=25`;
       imgEl.alt = `Foto de prensa de ${heroDef ? heroDef.name : facDef.name}`;
     }
     const wrapEl = imgEl ? imgEl.parentElement : null;
@@ -464,8 +469,10 @@
 
     $("select-family-map").value = state.mapId;
     $("select-family-diff").value = state.difficulty;
+    if ($("select-family-mode") && state.gameMode) $("select-family-mode").value = state.gameMode;
     if (state.matchDuration) $("select-family-duration").value = String(state.matchDuration);
     $("select-family-map").disabled = !ns.Net.isHost;
+    if ($("select-family-mode")) $("select-family-mode").disabled = !ns.Net.isHost;
     $("select-family-diff").disabled = !ns.Net.isHost;
     $("select-family-duration").disabled = !ns.Net.isHost;
 
@@ -494,6 +501,7 @@
     launchEngine({
       mapId: msg.mapId,
       difficulty: msg.difficulty,
+      gameMode: msg.gameMode || "blitz",
       teamSize: msg.teamSize || 4,
       matchDuration: msg.matchDuration || 600,
       localPlayerId: ns.Net.playerId,
@@ -630,16 +638,17 @@
     callGrid.innerHTML = "";
     Object.values(ns.SHOP.calls).forEach((c) => {
       const cd = (cmd.callCds && cmd.callCds[c.id]) || 0;
+      const callCost = engine.getCallCost ? engine.getCallCost(c.id, cmd.team) : c.cost;
       const btn = document.createElement("button");
       btn.className = "build-option";
       btn.dataset.callId = c.id;
-      btn.disabled = cd > 0 || cmd.bolts < c.cost;
+      btn.disabled = cd > 0 || cmd.bolts < callCost;
       btn.innerHTML = `
         <span class="build-icon">${c.icon}</span>
         <div class="build-info">
           <div class="build-name">
             <span>${c.name}</span>
-            <span class="build-cost">${cd > 0 ? Math.ceil(cd) + "s" : c.cost + " ⚙"}</span>
+            <span class="build-cost">${cd > 0 ? Math.ceil(cd) + "s" : callCost + " ⚙"}</span>
           </div>
           <div class="build-desc">${c.desc}</div>
         </div>`;
@@ -668,16 +677,17 @@
         else banner.textContent = "⭐ ¡FASE 2+ ACTIVA! Elige tu Héroe As (Máx. 1 por equipo · 50% bonos pasivos · +200 ⚙ botín al enemigo si caes).";
       }
       Object.values(ns.HEROES).forEach((h) => {
+        const hCost = engine.getHeroCost ? engine.getHeroCost(h.id) : h.cost;
         const btn = document.createElement("button");
         btn.className = "build-option hero-card";
         btn.dataset.heroId = h.id;
-        btn.disabled = !unlocked || teamHasHero || !!cmd.heroId || cmd.bolts < h.cost;
+        btn.disabled = !unlocked || teamHasHero || !!cmd.heroId || cmd.bolts < hCost;
         btn.innerHTML = `
           <span class="build-icon">${h.icon}</span>
           <div class="build-info">
             <div class="build-name">
               <span>${h.name}</span>
-              <span class="build-cost">${unlocked ? h.cost + " ⚙" : "FASE 2"}</span>
+              <span class="build-cost">${unlocked ? hCost + " ⚙" : "FASE 2"}</span>
             </div>
             <div class="build-desc">${h.desc}</div>
           </div>`;
@@ -780,7 +790,7 @@
       $("radial-sub").textContent = radialPad.sector.powered
         ? "Sector energizado · Elige estructura"
         : "⚠ Pon primero el Generador ⚡ del sector para activarla";
-      ["barracks", "turret", "factory", "bunker", "artillery"].forEach((id) => {
+      ["barracks", "turret", "factory", "bunker", "artillery", "medbay"].forEach((id) => {
         addBuildOption(grid, ns.STRUCTURES[id], cmd);
       });
     }
@@ -823,21 +833,31 @@
       phaseEl.textContent = "¡ÚLTIMA EDICIÓN! · MUERTE SÚBITA (2X)";
       phaseEl.classList.add("blitz");
     } else {
-      const names = ["", "FASE 1 · CARRERA POR SECTORES", "FASE 2 · ESCALADA BLINDADA", "FASE 3 · ASALTO AL HQ"];
+      const modeTag = engine.isTactical && engine.isTactical() ? "🎖️ " : "⚡ ";
+      const names = ["", "FASE 1 · ESCARAMUZA", "FASE 2 · GUERRA BLINDADA", "FASE 3 · ASALTO AL HQ"];
+      const domHold = engine.getDominationHoldSec ? engine.getDominationHoldSec() : ns.WORLD.dominationHoldSec;
       phaseEl.textContent = engine.dominationTeam
-        ? `DOMINACIÓN (${Math.ceil(ns.WORLD.dominationHoldSec - engine.dominationTimer)}s)`
-        : names[engine.phase];
+        ? `DOMINACIÓN (${Math.max(0, Math.ceil(domHold - engine.dominationTimer))}s)`
+        : (modeTag + names[engine.phase]);
       phaseEl.classList.toggle("blitz", !!engine.dominationTeam);
     }
     const netEl = $("ui-net-stats");
     if (netEl) {
       netEl.classList.remove("hidden");
+      let perkStr = "";
+      if (engine.isTactical && engine.isTactical()) {
+        const pks = [];
+        if (engine.teamHasPerk(cmd.team, "fuel")) pks.push("⛽");
+        if (engine.teamHasPerk(cmd.team, "radio")) pks.push("📡");
+        if (engine.teamHasPerk(cmd.team, "industry")) pks.push("🏭");
+        if (pks.length) perkStr = ` · ${pks.join("")}`;
+      }
       if (matchMode === "online") {
         const ms = ns.Net.pingMs || 0;
         const dot = !ns.Net.connected ? "🔴" : ms > 220 ? "🟡" : "🟢";
-        netEl.textContent = ns.Net.connected ? `${dot} ${ms}ms · ${currentFps} FPS` : "🔴 Reconectando...";
+        netEl.textContent = ns.Net.connected ? `${dot} ${ms}ms · ${currentFps} FPS${perkStr}` : "🔴 Reconectando...";
       } else {
-        netEl.textContent = `🟢 Local · ${currentFps} FPS`;
+        netEl.textContent = `🟢 Local · ${currentFps} FPS${perkStr}`;
       }
     }
 
@@ -921,18 +941,20 @@
         const c = ns.SHOP.calls[btn.dataset.callId];
         if (!c) return;
         const cd = (cmd.callCds && cmd.callCds[c.id]) || 0;
-        btn.disabled = cd > 0 || cmd.bolts < c.cost;
+        const callCost = engine.getCallCost ? engine.getCallCost(c.id, cmd.team) : c.cost;
+        btn.disabled = cd > 0 || cmd.bolts < callCost;
         const cst = btn.querySelector(".build-cost");
-        if (cst) cst.textContent = cd > 0 ? `${Math.ceil(cd)}s` : `${c.cost} ⚙`;
+        if (cst) cst.textContent = cd > 0 ? `${Math.ceil(cd)}s` : `${callCost} ⚙`;
       });
       const unlocked = engine.phase >= 2 || engine.blitzTriggered;
       const teamHasHero = engine.hasTeamHero(cmd.team);
       $("shop-heroes-grid").querySelectorAll("button[data-hero-id]").forEach((btn) => {
         const h = ns.HEROES && ns.HEROES[btn.dataset.heroId];
         if (!h) return;
-        btn.disabled = !unlocked || teamHasHero || !!cmd.heroId || cmd.bolts < h.cost;
+        const hCost = engine.getHeroCost ? engine.getHeroCost(h.id) : h.cost;
+        btn.disabled = !unlocked || teamHasHero || !!cmd.heroId || cmd.bolts < hCost;
         const cst = btn.querySelector(".build-cost");
-        if (cst) cst.textContent = unlocked ? `${h.cost} ⚙` : "FASE 2";
+        if (cst) cst.textContent = unlocked ? `${hCost} ⚙` : "FASE 2";
       });
     }
   }
@@ -1063,8 +1085,8 @@
       dispatchAction("ult", { tx: input.worldMouseX, ty: input.worldMouseY });
     } else if (e.code === "KeyR") {
       dispatchAction("reinforce");
-    } else if (/^Digit[1-6]$/.test(e.code)) {
-      const keyMap = { Digit1: "generator", Digit2: "barracks", Digit3: "turret", Digit4: "factory", Digit5: "bunker", Digit6: "artillery" };
+    } else if (/^Digit[1-7]$/.test(e.code)) {
+      const keyMap = { Digit1: "generator", Digit2: "barracks", Digit3: "turret", Digit4: "factory", Digit5: "bunker", Digit6: "artillery", Digit7: "medbay" };
       const targetPad = radialPad || engine.findNearestPlayerPad();
       if (targetPad && !targetPad.structure) {
         dispatchAction("build", { padIdx: targetPad.idx, typeId: keyMap[e.code] });
@@ -1180,6 +1202,26 @@
   $("select-family-map").addEventListener("change", (e) => {
     if (ns.Net.connected && ns.Net.isHost) ns.Net.send({ type: "update_room", mapId: e.target.value });
   });
+  if ($("select-solo-mode")) {
+    $("select-solo-mode").addEventListener("change", (e) => {
+      if (e.target.value === "tactical" && Number($("select-duration").value) < 600) {
+        $("select-duration").value = "900";
+      }
+    });
+  }
+  if ($("select-family-mode")) {
+    $("select-family-mode").addEventListener("change", (e) => {
+      if (ns.Net.connected && ns.Net.isHost) {
+        const nextMode = e.target.value;
+        const payload = { type: "update_room", gameMode: nextMode };
+        if (nextMode === "tactical" && Number($("select-family-duration").value) < 600) {
+          $("select-family-duration").value = "900";
+          payload.matchDuration = 900;
+        }
+        ns.Net.send(payload);
+      }
+    });
+  }
   $("select-family-diff").addEventListener("change", (e) => {
     if (ns.Net.connected && ns.Net.isHost) ns.Net.send({ type: "update_room", difficulty: e.target.value });
   });

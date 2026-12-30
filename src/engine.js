@@ -22,6 +22,7 @@ window.InkIron = window.InkIron || {};
       this.worldW = this.mapDef.width || ns.WORLD.width;
       this.worldH = this.mapDef.height || ns.WORLD.height;
       this.difficulty = options.difficulty || "normal";
+      this.gameMode = options.gameMode || "blitz"; // "blitz" or "tactical"
       this.teamSize = options.teamSize || 4; // 1, 2, or 4 per side
       this.matchDuration = options.matchDuration || ns.WORLD.matchDuration;
       this.localPlayerId = options.localPlayerId || "local";
@@ -66,6 +67,9 @@ window.InkIron = window.InkIron || {};
       this.particles = [];
       this.popTexts = [];
       this.crates = [];
+      this.barrels = [];
+      this.convoys = [];
+      this.convoyTimer = 72;
       this.supplyDrops = [];
       this.smokeZones = [];
       this.mortarStrikes = [];
@@ -94,6 +98,46 @@ window.InkIron = window.InkIron || {};
 
     getTeamLightColor(team) {
       return (ns.TEAMS[team] || ns.TEAMS.ally).colorLight;
+    }
+
+    isTactical() {
+      return this.gameMode === "tactical";
+    }
+
+    teamHasPerk(team, perk) {
+      if (!this.isTactical()) return false;
+      return this.sectors.some(s => s.owner === team && s.perk === perk);
+    }
+
+    getDominationHoldSec() {
+      if (!this.isTactical()) return ns.WORLD.dominationHoldSec;
+      const dur = this.matchDuration || ns.WORLD.matchDuration;
+      if (dur >= 900) return 75;
+      if (dur >= 600) return 55;
+      return 45;
+    }
+
+    getCallCost(callId, team) {
+      const def = ns.SHOP.calls[callId];
+      if (!def) return 0;
+      let cost = def.cost;
+      if (callId !== "donate" && this.teamHasPerk(team, "radio")) cost = Math.round(cost * 0.85);
+      return cost;
+    }
+
+    getCallCooldown(callId, team) {
+      const def = ns.SHOP.calls[callId];
+      if (!def) return 0;
+      let cd = def.cd;
+      if (callId !== "donate" && this.teamHasPerk(team, "radio")) cd = Math.round(cd * 0.75);
+      return cd;
+    }
+
+    getHeroCost(heroId) {
+      const hdef = ns.HEROES && ns.HEROES[heroId];
+      if (!hdef) return 900;
+      if (this.isTactical() && (this.phase >= 3 || this.blitzTriggered)) return Math.round(hdef.cost * 0.85);
+      return hdef.cost;
     }
 
     getLocalCommander() {
@@ -174,6 +218,7 @@ window.InkIron = window.InkIron || {};
           captureRadius: 98,
           owner: sDef.owner,
           isCenter: !!sDef.isCenter,
+          perk: sDef.perk || null,
           captureTeam: sDef.owner === "neutral" ? null : sDef.owner,
           captureProgress: sDef.owner === "neutral" ? 0 : 1,
           powered: false,
@@ -206,6 +251,16 @@ window.InkIron = window.InkIron || {};
             this._placeStructure(genPad, "generator", sec.owner, ns.FACTIONS.star, true);
           }
         }
+      }
+
+      // Explosive Powder Barrels in Tactical Mode (placed at bridges & key crossroads!)
+      if (this.isTactical()) {
+        const bSpots = W > 3000
+          ? [[W * 0.5 - 155, 360], [W * 0.5 + 155, 360], [W * 0.5 - 210, H * 0.5 - 95], [W * 0.5 + 210, H * 0.5 + 95], [W * 0.5 - 155, 1680], [W * 0.5 + 155, 1680], [1020, H * 0.5], [W - 1020, H * 0.5]]
+          : [[W * 0.5 - 210, 290], [W * 0.5 + 210, 290], [W * 0.5 - 195, H * 0.5], [W * 0.5 + 195, H * 0.5], [W * 0.5 - 210, H - 290], [W * 0.5 + 210, H - 290]];
+        bSpots.forEach(([bx, by], idx) => {
+          this.barrels.push({ id: idx + 1, x: bx, y: by, radius: 15, hp: 45, maxHp: 45, alive: true, respawnTimer: 0 });
+        });
       }
 
       // Build Commander Roster (Human players + Auto-Fill AI Bots up to teamSize per side!)
@@ -354,12 +409,25 @@ window.InkIron = window.InkIron || {};
 
     getStructureCost(typeId, cmd, targetLevel = 1) {
       const def = ns.STRUCTURES[typeId];
-      const fac = cmd.faction || ns.FACTIONS.star;
-      if (targetLevel === 3) return def.lv3Cost;
-      if (targetLevel === 2 || targetLevel === true) return def.upgradeCost;
-      let base = def.cost;
-      if (typeId === "generator") base = Math.round(base * fac.stats.genCostMult);
-      else if (typeId === "factory") base = Math.round(base * (fac.stats.factoryCostMult || 1));
+      const fac = (cmd && cmd.faction) || ns.FACTIONS.star;
+      const team = (cmd && cmd.team) || "ally";
+      let base;
+      if (targetLevel === 3) base = def.lv3Cost;
+      else if (targetLevel === 2 || targetLevel === true) base = def.upgradeCost;
+      else {
+        base = def.cost;
+        if (typeId === "generator") base = Math.round(base * fac.stats.genCostMult);
+        else if (typeId === "factory") base = Math.round(base * (fac.stats.factoryCostMult || 1));
+      }
+      if (this.isTactical()) {
+        const isHeavy = typeId === "factory" || typeId === "artillery" || targetLevel === 2 || targetLevel === 3 || targetLevel === true;
+        if (this.phase < 2 && isHeavy) {
+          const fuelExempt = typeId === "factory" && this.teamHasPerk(team, "fuel");
+          if (!fuelExempt) base = Math.round(base * 1.35);
+        } else if ((this.phase >= 3 || this.blitzTriggered) && targetLevel === 3) {
+          base = Math.round(base * 0.85);
+        }
+      }
       return base;
     }
 
@@ -469,20 +537,22 @@ window.InkIron = window.InkIron || {};
     buyCall(cmd, callId, tx, ty) {
       const def = ns.SHOP.calls[callId];
       if (!cmd || !def || !cmd.alive) return false;
-      if ((cmd.callCds[callId] || 0) > 0 || cmd.bolts < def.cost) return false;
+      const cost = this.getCallCost(callId, cmd.team);
+      const cd = this.getCallCooldown(callId, cmd.team);
+      if ((cmd.callCds[callId] || 0) > 0 || cmd.bolts < cost) return false;
       if (callId === "donate") {
         const mates = this.commanders.filter(c => c.team === cmd.team && c.playerId !== cmd.playerId);
         const recip = mates.find(c => !c.isBot) || mates[0];
         if (!recip) return false;
-        cmd.bolts -= def.cost;
-        cmd.callCds[callId] = def.cd;
-        recip.bolts += def.cost;
-        this._addPopText(recip.x, recip.y - 30, `+${def.cost}⚙`, "#ffd24c");
-        this.onNews(`🤝 ${cmd.name} envió ${def.cost} Bonos a ${recip.name}.`);
+        cmd.bolts -= cost;
+        cmd.callCds[callId] = cd;
+        recip.bolts += cost;
+        this._addPopText(recip.x, recip.y - 30, `+${cost}⚙`, "#ffd24c");
+        this.onNews(`🤝 ${cmd.name} envió ${cost} Bonos a ${recip.name}.`);
         return true;
       }
-      cmd.bolts -= def.cost;
-      cmd.callCds[callId] = def.cd;
+      cmd.bolts -= cost;
+      cmd.callCds[callId] = cd;
       if (callId === "medics") {
         for (let i = 0; i < 3; i++) {
           const ang = (Math.PI * 2 * i) / 3;
@@ -511,8 +581,9 @@ window.InkIron = window.InkIron || {};
       const hdef = ns.HEROES && ns.HEROES[heroId];
       if (!hdef || !cmd || !cmd.alive || cmd.heroId) return false;
       if (this.phase < 2 && !this.blitzTriggered) return false;
-      if (this.hasTeamHero(cmd.team) || cmd.bolts < hdef.cost) return false;
-      cmd.bolts -= hdef.cost;
+      const cost = this.getHeroCost(heroId);
+      if (this.hasTeamHero(cmd.team) || cmd.bolts < cost) return false;
+      cmd.bolts -= cost;
       cmd.heroId = heroId;
       cmd.maxHp = hdef.hp;
       cmd.hp = hdef.hp;
@@ -784,6 +855,7 @@ window.InkIron = window.InkIron || {};
       const hm = level >= 3 ? 1.95 : level === 2 ? 1.42 : 1.0;
       const dm = level >= 3 ? 1.55 : level === 2 ? 1.28 : 1.0;
       const radAdd = level >= 3 ? 7 : level === 2 ? 3 : 0;
+      const fuelSpeed = this.teamHasPerk(team, "fuel") ? 1.10 : 1.0;
       const tank = {
         id: this._id(),
         kind: "tank",
@@ -799,7 +871,7 @@ window.InkIron = window.InkIron || {};
         radius: tDef.radius + radAdd,
         hp: Math.round(tDef.hp * hm),
         maxHp: Math.round(tDef.hp * hm),
-        speed: tDef.speed * (level >= 3 ? 0.9 : 1),
+        speed: Math.round(tDef.speed * (level >= 3 ? 0.9 : 1) * fuelSpeed),
         range: tDef.range + (level >= 3 ? 30 : 0),
         fireRate: tDef.fireRate,
         fireCd: 0.4,
@@ -924,6 +996,7 @@ window.InkIron = window.InkIron || {};
       this._updateMatchPhases(dt);
       this._updateSectorsAndIncome(dt);
       this._updateSupplyDrops(dt);
+      this._updateTacticalMapObjects(dt);
       this._updateSpecialEffects(dt);
 
       // Update all 2..8 Commanders (Human Local, Human Remote, and AI Bots!)
@@ -1025,7 +1098,8 @@ window.InkIron = window.InkIron || {};
             else enemyWeight += w;
           }
         }
-        const hasEnemyDef = sec.pads.some(p => p.structure && p.structure.team === sec.owner && p.structure.team !== "neutral");
+        const hasFortDef = sec.pads.some(p => p.structure && p.structure.built && (p.structure.type === "turret" || p.structure.type === "bunker") && p.structure.team === sec.owner && sec.owner !== "neutral");
+        const defSlow = this.isTactical() && hasFortDef ? 0.42 : (hasEnemyDef ? 0.55 : 1);
 
         let allySmokeMult = 1;
         let enemySmokeMult = 1;
@@ -1036,9 +1110,9 @@ window.InkIron = window.InkIron || {};
           }
         }
 
-        const capSpeedBase = 0.20;
+        const capSpeedBase = this.isTactical() ? 0.17 : 0.20;
         if (allyWeight > 0 && enemyWeight === 0 && sec.owner !== "ally") {
-          const speed = capSpeedBase * Math.min(2.4, 0.7 + allyWeight * 0.35) * (hasEnemyDef ? 0.55 : 1) * allySmokeMult;
+          const speed = capSpeedBase * Math.min(2.4, 0.7 + allyWeight * 0.35) * defSlow * allySmokeMult;
           if (sec.owner === "enemy") {
             sec.captureProgress -= speed * dt;
             if (sec.captureProgress <= 0) { sec.captureProgress = 0; sec.owner = "neutral"; sec.captureTeam = "ally"; }
@@ -1048,7 +1122,7 @@ window.InkIron = window.InkIron || {};
             if (sec.captureProgress >= 1) this._completeSectorCapture(sec, "ally");
           }
         } else if (enemyWeight > 0 && allyWeight === 0 && sec.owner !== "enemy") {
-          const speed = capSpeedBase * Math.min(2.4, 0.7 + enemyWeight * 0.35) * (hasEnemyDef ? 0.55 : 1) * enemySmokeMult;
+          const speed = capSpeedBase * Math.min(2.4, 0.7 + enemyWeight * 0.35) * defSlow * enemySmokeMult;
           if (sec.owner === "ally") {
             sec.captureProgress -= speed * dt;
             if (sec.captureProgress <= 0) { sec.captureProgress = 0; sec.owner = "neutral"; sec.captureTeam = "enemy"; }
@@ -1074,13 +1148,13 @@ window.InkIron = window.InkIron || {};
             genCount++;
             const def = ns.STRUCTURES.generator;
             let genInc = st.level >= 3 ? def.lv3Income : st.level === 2 ? def.lv2Income : def.income;
-            if (pad.sector.isCenter) genInc *= 1.30;
+            if (pad.sector.isCenter) genInc *= this.isTactical() ? 1.35 : 1.30;
             if (this.teamSize >= 4) genInc *= 0.34;
             rate += genInc;
           }
         }
         rate *= econMult;
-        if (this.phase >= 3) rate *= 1.20;
+        if (this.phase >= 3) rate *= this.isTactical() ? 1.25 : 1.20;
         if (this.blitzTriggered) rate *= 1.85;
 
         const diff = team === "ally" ? enemySecCount - allySecCount : allySecCount - enemySecCount;
@@ -1107,18 +1181,19 @@ window.InkIron = window.InkIron || {};
       }
 
       const domTarget = this.mapDef.dominationTarget || ns.WORLD.dominationTargetSectors;
+      const domHold = this.getDominationHoldSec();
       if (allySecCount >= domTarget) {
         if (this.dominationTeam !== "ally") {
           this.dominationTeam = "ally";
           this.dominationTimer = 0;
-          this.onNews(`EXTRA|¡DOMINACIÓN DEL EQUIPO AZUL!|Mantener ${domTarget} sectores por ${ns.WORLD.dominationHoldSec}s para ganar la guerra.`);
+          this.onNews(`EXTRA|¡DOMINACIÓN DEL EQUIPO AZUL!|Mantener ${domTarget} sectores por ${domHold}s para ganar la guerra.`);
         }
         this.dominationTimer += dt;
       } else if (enemySecCount >= domTarget) {
         if (this.dominationTeam !== "enemy") {
           this.dominationTeam = "enemy";
           this.dominationTimer = 0;
-          this.onNews(`EXTRA|¡DOMINACIÓN DEL EQUIPO ROJO!|¡Recupera territorio antes de ${ns.WORLD.dominationHoldSec}s!`);
+          this.onNews(`EXTRA|¡DOMINACIÓN DEL EQUIPO ROJO!|¡Recupera territorio antes de ${domHold}s!`);
         }
         this.dominationTimer += dt;
       } else {
@@ -1216,6 +1291,107 @@ window.InkIron = window.InkIron || {};
         }
         if (drop.collected) this.supplyDrops.splice(i, 1);
       }
+    }
+
+    _updateTacticalMapObjects(dt) {
+      if (!this.isTactical()) return;
+      for (const b of this.barrels) {
+        if (!b.alive) {
+          b.respawnTimer -= dt;
+          if (b.respawnTimer <= 0) {
+            b.alive = true;
+            b.hp = b.maxHp;
+            this._spawnPuff(b.x, b.y, 6, "#f2e8cf");
+          }
+        }
+      }
+
+      // Neutral Armored Supply Convoy crossing the center road!
+      this.convoyTimer -= dt;
+      if (this.convoyTimer <= 0 && this.convoys.length === 0) {
+        this.convoyTimer = 105;
+        const fromTop = Math.random() < 0.5;
+        const hp = 480 + (this.phase - 1) * 140;
+        const startY = fromTop ? 95 : this.worldH - 95;
+        const endY = fromTop ? this.worldH - 95 : 95;
+        this.convoys.push({
+          id: this._id(),
+          x: this.worldW * 0.5,
+          y: startY,
+          targetY: endY,
+          dir: fromTop ? 1 : -1,
+          angle: fromTop ? Math.PI / 2 : -Math.PI / 2,
+          speed: 58,
+          radius: 26,
+          hp,
+          maxHp: hp,
+          alive: true,
+          hitFlash: 0
+        });
+        this.onNews("🚚 ¡CONVOY BLINDADO DE SUMINISTROS CRUZANDO EL CENTRO! Destrúyelo por +240 Bonos y reparación.");
+        ns.Audio.playWhistle();
+      }
+
+      for (let i = this.convoys.length - 1; i >= 0; i--) {
+        const cv = this.convoys[i];
+        cv.hitFlash = Math.max(0, cv.hitFlash - dt * 5);
+        cv.y += cv.dir * cv.speed * dt;
+        const done = cv.dir > 0 ? cv.y >= cv.targetY : cv.y <= cv.targetY;
+        if (!cv.alive || done) {
+          this.convoys.splice(i, 1);
+        }
+      }
+    }
+
+    _detonateBarrel(b, attackerTeam) {
+      if (!b.alive) return;
+      b.alive = false;
+      b.respawnTimer = 65;
+      this._spawnExplosion(b.x, b.y, 105);
+      this._addPopText(b.x, b.y - 28, "💥 ¡BOOM!", "#ff9f1c");
+      const lc = this.getLocalCommander();
+      if (lc && dist(b.x, b.y, lc.x, lc.y) < 900) {
+        ns.Audio.playExplosion(true);
+        this.shake = Math.max(this.shake, 10);
+      }
+      // Damages units of BOTH sides near the blast (true tactical hazard!)
+      for (const u of this.units) {
+        if (!u.alive || u.chuteTimer > 0) continue;
+        const d = dist(b.x, b.y, u.x, u.y);
+        if (d <= 118 + u.radius) {
+          this._damageUnit(u, 190 * (1 - (d / (118 + u.radius)) * 0.35), attackerTeam, null, true);
+        }
+      }
+      // Chain-detonate any adjacent barrels!
+      for (const ob of this.barrels) {
+        if (ob.alive && ob !== b && dist(b.x, b.y, ob.x, ob.y) < 135) {
+          this._detonateBarrel(ob, attackerTeam);
+        }
+      }
+    }
+
+    _destroyConvoy(cv, attackerTeam, ownerCmd) {
+      if (!cv.alive) return;
+      cv.alive = false;
+      this._spawnExplosion(cv.x, cv.y, 78);
+      ns.Audio.playExplosion(true);
+      this.shake = Math.max(this.shake, 9);
+      const reward = Math.max(120, Math.round(240 * clamp(ns.getEconomyMult(this.matchDuration) + 0.2, 0.55, 1.1)));
+      this._spawnCoins(cv.x, cv.y, 8, Math.round(reward / 8));
+      for (const cmd of this.commanders) {
+        if (cmd.team === attackerTeam) {
+          cmd.bolts += Math.round(reward * 0.45);
+          cmd.ultCharge = Math.min(100, cmd.ultCharge + 18);
+        }
+      }
+      // Field repair burst for nearby winning team units & tanks!
+      for (const u of this.units) {
+        if (u.alive && u.team === attackerTeam && dist(cv.x, cv.y, u.x, u.y) < 420) {
+          u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.45);
+        }
+      }
+      this._addPopText(cv.x, cv.y - 34, `🚚 +${reward} ⚙ + REPARACIÓN!`, "#4ade80");
+      this.onNews(`🚚 ¡${ownerCmd ? ownerCmd.name : ns.TEAMS[attackerTeam].name} saqueó el Convoy Blindado (+${reward} ⚙ y reparación)!`);
     }
 
     _updateSpecialEffects(dt) {
@@ -1321,7 +1497,8 @@ window.InkIron = window.InkIron || {};
       }
 
       if (cmd.alive) {
-        cmd.ultCharge = Math.min(100, cmd.ultCharge + dt * 1.45);
+        const radioUlt = this.teamHasPerk(cmd.team, "radio") ? 1.25 : 1.0;
+        cmd.ultCharge = Math.min(100, cmd.ultCharge + dt * 1.45 * radioUlt);
         if (cmd.faction.stats.healAura > 0 && !cmd.heroId) {
           const rad = cmd.faction.stats.healAura;
           for (const ally of this.units) {
@@ -1584,14 +1761,16 @@ window.InkIron = window.InkIron || {};
         const teamBarracks = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "barracks").length;
         const teamFactories = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "factory").length;
         const teamTurrets = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "turret").length;
+        const teamMedbays = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "medbay").length;
         const capScale = this.teamSize >= 4 ? 2 : 1;
 
         let wantType = null;
-        if (teamBarracks < 2 * capScale && cmd.bolts >= 140) wantType = "barracks";
-        else if (teamTurrets < 2 * capScale && cmd.bolts >= 125) wantType = "turret";
-        else if (teamFactories < 2 * capScale && cmd.bolts >= 290) wantType = "factory";
-        else if (cmd.bolts >= 340) wantType = Math.random() < 0.5 ? "artillery" : "factory";
-        else if (cmd.bolts >= 160) wantType = Math.random() < 0.5 ? "bunker" : "turret";
+        if (teamBarracks < 2 * capScale && cmd.bolts >= this.getStructureCost("barracks", cmd)) wantType = "barracks";
+        else if (teamTurrets < 2 * capScale && cmd.bolts >= this.getStructureCost("turret", cmd)) wantType = "turret";
+        else if (teamMedbays < 1 && this.isTactical() && cmd.bolts >= this.getStructureCost("medbay", cmd)) wantType = "medbay";
+        else if (teamFactories < 2 * capScale && cmd.bolts >= this.getStructureCost("factory", cmd)) wantType = "factory";
+        else if (cmd.bolts >= this.getStructureCost("artillery", cmd)) wantType = Math.random() < 0.5 ? "artillery" : "factory";
+        else if (cmd.bolts >= this.getStructureCost("bunker", cmd)) wantType = Math.random() < 0.5 ? "bunker" : "turret";
 
         if (wantType) {
           let bestPad = null;
@@ -1747,10 +1926,30 @@ window.InkIron = window.InkIron || {};
         if (st.type === "factory" && st.actionTimer <= 0) {
           const aliveFromPad = this.units.filter(u => u.alive && u.sourcePadId === pad.id).length;
           if (aliveFromPad < def.maxAlive) {
-            st.actionTimer = def.spawnInterval * (this.blitzTriggered ? 0.75 : 1.0);
+            const fuelMult = this.teamHasPerk(st.team, "fuel") ? 0.75 : 1.0;
+            st.actionTimer = def.spawnInterval * fuelMult * (this.blitzTriggered ? 0.75 : 1.0);
             this._spawnTank(st.team, fac, pad.x + (st.team === "ally" ? 44 : -44), pad.y, st.level, pad.id);
           } else {
             st.actionTimer = 2.0;
+          }
+        }
+
+        if (st.type === "medbay") {
+          const mRange = st.level >= 3 ? def.lv3Range : st.level === 2 ? def.lv2Range : def.range;
+          const mRate = st.level >= 3 ? def.lv3HealRate : st.level === 2 ? def.lv2HealRate : def.healRate;
+          for (const ally of this.units) {
+            if (ally.alive && ally.team === st.team && ally.hp < ally.maxHp && dist(pad.x, pad.y, ally.x, ally.y) <= mRange) {
+              const rate = ally.kind === "tank" ? mRate * 1.25 : mRate;
+              ally.hp = Math.min(ally.maxHp, ally.hp + rate * dt);
+            }
+          }
+          if (st.level >= 3) {
+            for (const op of this.pads) {
+              const ost = op.structure;
+              if (ost && ost.built && ost.team === st.team && ost.hp < ost.maxHp && dist(pad.x, pad.y, op.x, op.y) <= mRange) {
+                ost.hp = Math.min(ost.maxHp, ost.hp + 16 * dt);
+              }
+            }
           }
         }
 
@@ -2028,6 +2227,31 @@ window.InkIron = window.InkIron || {};
           }
         }
 
+        if (!hit && this.barrels.length > 0) {
+          for (const b of this.barrels) {
+            if (b.alive && dist(p.x, p.y, b.x, b.y) < b.radius + p.radius) {
+              b.hp -= p.dmg;
+              hit = true;
+              this._spawnPuff(p.x, p.y, 4, "#ff9f1c");
+              if (b.hp <= 0) this._detonateBarrel(b, p.team);
+              break;
+            }
+          }
+        }
+
+        if (!hit && this.convoys.length > 0) {
+          for (const cv of this.convoys) {
+            if (cv.alive && dist(p.x, p.y, cv.x, cv.y) < cv.radius + p.radius) {
+              cv.hp -= p.dmg * (p.antiArmor ? 1.25 : 0.8);
+              cv.hitFlash = 1;
+              hit = true;
+              this._spawnPuff(p.x, p.y, 4, "#ffd24c");
+              if (cv.hp <= 0) this._destroyConvoy(cv, p.team, p.ownerCmd);
+              break;
+            }
+          }
+        }
+
         if (!hit) {
           for (const u of this.units) {
             if (!u.alive || u.team === p.team || u.chuteTimer > 0) continue;
@@ -2038,7 +2262,7 @@ window.InkIron = window.InkIron || {};
                 this._dealAreaDamage(p.x, p.y, p.splash, p.dmg, p.team, p.antiArmor);
                 this._spawnExplosion(p.x, p.y, p.splash * 0.75);
               } else {
-                this._damageUnit(u, p.dmg, p.team, p.ownerCmd);
+                this._damageUnit(u, p.dmg, p.team, p.ownerCmd, !!p.antiArmor);
                 if (p.applySlow) u.slowTimer = Math.max(u.slowTimer, 1.8);
                 this._spawnPuff(p.x, p.y, 3, "#ffd24c");
               }
@@ -2098,7 +2322,7 @@ window.InkIron = window.InkIron || {};
         if (u.kind === "commander" && u.dashTimer > 0) continue;
         const d = dist(x, y, u.x, u.y);
         if (d <= radius + u.radius) {
-          this._damageUnit(u, dmg * (1 - (d / (radius + u.radius)) * 0.4), attackerTeam, null);
+          this._damageUnit(u, dmg * (1 - (d / (radius + u.radius)) * 0.4), attackerTeam, null, !!antiArmor);
         }
       }
       for (const pad of this.pads) {
@@ -2118,8 +2342,33 @@ window.InkIron = window.InkIron || {};
       }
     }
 
-    _damageUnit(u, dmg, attackerTeam, ownerCmd = null) {
-      u.hp -= dmg;
+    isInBunkerCover(u) {
+      if (!this.isTactical() || !u || u.kind === "tank") return 0;
+      let best = 0;
+      for (const pad of this.pads) {
+        const st = pad.structure;
+        if (st && st.built && st.type === "bunker" && st.team === u.team && dist(u.x, u.y, pad.x, pad.y) <= 215) {
+          best = Math.max(best, st.level >= 3 ? 0.45 : 0.35);
+        }
+      }
+      return best;
+    }
+
+    _damageUnit(u, dmg, attackerTeam, ownerCmd = null, antiArmor = false) {
+      let finalDmg = dmg;
+      if (this.isTactical()) {
+        if (u.kind === "tank") {
+          if (antiArmor) finalDmg *= 1.15;
+          else {
+            finalDmg *= 0.55;
+            if (Math.random() < 0.14) this._addPopText(u.x, u.y - 24, "🛡 BLINDADO", "#cbd5e1");
+          }
+        } else {
+          const cover = this.isInBunkerCover(u);
+          if (cover > 0) finalDmg *= (1 - cover);
+        }
+      }
+      u.hp -= finalDmg;
       u.hitFlash = 1;
       this.combatHeat = Math.min(1, this.combatHeat + 0.07);
       if (ownerCmd) ownerCmd.ultCharge = Math.min(100, ownerCmd.ultCharge + 1.2);
@@ -2207,7 +2456,9 @@ window.InkIron = window.InkIron || {};
     }
 
     _damageShieldNode(sn, dmg, attackerTeam, antiArmor) {
-      sn.hp -= dmg * (antiArmor ? 1.15 : 0.85);
+      let mult = antiArmor ? 1.15 : 0.85;
+      if (this.isTactical() && this.phase < 2 && !antiArmor) mult *= 0.65;
+      sn.hp -= dmg * mult;
       sn.hitFlash = 1;
       if (sn.hp <= 0) {
         sn.alive = false;
@@ -2358,9 +2609,10 @@ window.InkIron = window.InkIron || {};
     }
 
     _checkWinConditions() {
-      if (this.dominationTeam && this.dominationTimer >= ns.WORLD.dominationHoldSec) {
+      const domHold = this.getDominationHoldSec();
+      if (this.dominationTeam && this.dominationTimer >= domHold) {
         const w = this.dominationTeam;
-        this._finishMatch(w, `¡${ns.TEAMS[w].name} dominó el mapa durante ${ns.WORLD.dominationHoldSec} segundos!`);
+        this._finishMatch(w, `¡${ns.TEAMS[w].name} dominó el mapa durante ${domHold} segundos!`);
         return;
       }
       if (this.time >= (this.matchDuration || ns.WORLD.matchDuration) + ns.WORLD.blitzDuration) {
@@ -2437,6 +2689,7 @@ window.InkIron = window.InkIron || {};
       this.time = s.t;
       this.phase = s.ph;
       this.blitzTriggered = !!s.bz;
+      if (s.gm) this.gameMode = s.gm;
       this.dominationTeam = s.dt;
       this.dominationTimer = s.dtm;
       this.incomeRate = s.inc;
@@ -2600,6 +2853,8 @@ window.InkIron = window.InkIron || {};
       this.mortarStrikes = s.mo.map(m => ({ x: m[0], y: m[1], radius: m[2], delay: m[3], maxDelay: m[4] }));
       this.bombers = Array.isArray(s.bm) ? s.bm.map(b => ({ x: b[0], y: b[1], angle: b[2], team: b[3] === 0 ? "ally" : "enemy" })) : [];
       this.pings = Array.isArray(s.pg) ? s.pg.map(p => ({ x: p[0], y: p[1], team: p[2] === 0 ? "ally" : "enemy", kind: p[3], life: p[4] })) : [];
+      this.barrels = Array.isArray(s.br) ? s.br.map(b => ({ id: b[0], x: b[1], y: b[2], hp: b[3], maxHp: 45, radius: 15, alive: true })) : [];
+      this.convoys = Array.isArray(s.cv) ? s.cv.map(c => ({ id: c[0], x: c[1], y: c[2], hp: c[3], maxHp: c[4], angle: c[5], radius: 26, alive: true, hitFlash: 0 })) : [];
 
       // Play server-triggered VFX & SFX cleanly on every client!
       if (Array.isArray(s.ev) && s.ev.length > 0) {

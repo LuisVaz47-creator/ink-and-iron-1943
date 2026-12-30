@@ -185,6 +185,7 @@ class GameRoom:
         self.host_id: str | None = None
         self.map_id: str = "grandfront"
         self.difficulty: str = "normal"
+        self.game_mode: str = "blitz"
         self.team_size: int = 4
         self.match_duration: int = 600
         self.in_game: bool = False
@@ -212,6 +213,7 @@ class GameRoom:
             "inGame": self.in_game,
             "mapId": self.map_id,
             "difficulty": self.difficulty,
+            "gameMode": self.game_mode,
             "teamSize": self.team_size,
             "matchDuration": self.match_duration,
             "players": list(self.players.values()),
@@ -244,6 +246,7 @@ class GameRoom:
                         "roomCode": self.code,
                         "mapId": self.map_id,
                         "difficulty": self.difficulty,
+                        "gameMode": self.game_mode,
                         "teamSize": self.team_size,
                         "matchDuration": self.match_duration,
                         "players": list(self.players.values()),
@@ -287,6 +290,7 @@ class GameRoom:
                 "roomCode": self.code,
                 "mapId": self.map_id,
                 "difficulty": self.difficulty,
+                "gameMode": self.game_mode,
                 "teamSize": self.team_size,
                 "players": list(self.players.values()),
                 "authoritative": True,
@@ -324,12 +328,13 @@ class GameRoom:
         # Drop disconnected lobby ghosts before starting
         self.players = {pid: p for pid, p in self.players.items() if pid in self.clients}
         self.in_game = True
-        self.engine = ServerMatchEngine(self.map_id, self.difficulty, self.team_size, list(self.players.values()), self.match_duration)
+        self.engine = ServerMatchEngine(self.map_id, self.difficulty, self.team_size, list(self.players.values()), self.match_duration, self.game_mode)
         self.broadcast({
             "type": "match_started",
             "roomCode": self.code,
             "mapId": self.map_id,
             "difficulty": self.difficulty,
+            "gameMode": self.game_mode,
             "teamSize": self.team_size,
             "matchDuration": self.match_duration,
             "players": list(self.players.values()),
@@ -483,6 +488,8 @@ class RoomManager:
                 room.map_id = msg["mapId"]
             if msg.get("difficulty") in ("easy", "normal", "hard"):
                 room.difficulty = msg["difficulty"]
+            if msg.get("gameMode") in ("blitz", "tactical"):
+                room.game_mode = msg["gameMode"]
             if msg.get("teamSize") in (1, 2, 4):
                 room.team_size = msg["teamSize"]
             if msg.get("matchDuration") in (300, 600, 900, 1200):
