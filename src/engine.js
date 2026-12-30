@@ -1098,6 +1098,7 @@ window.InkIron = window.InkIron || {};
             else enemyWeight += w;
           }
         }
+        const hasEnemyDef = sec.pads.some(p => p.structure && p.structure.team === sec.owner && sec.owner !== "neutral");
         const hasFortDef = sec.pads.some(p => p.structure && p.structure.built && (p.structure.type === "turret" || p.structure.type === "bunker") && p.structure.team === sec.owner && sec.owner !== "neutral");
         const defSlow = this.isTactical() && hasFortDef ? 0.42 : (hasEnemyDef ? 0.55 : 1);
 

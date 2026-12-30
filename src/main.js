@@ -353,7 +353,7 @@
     const photoKey = heroKey || facKey;
     const imgEl = $("end-press-photo");
     if (imgEl) {
-      imgEl.src = `images/press_${photoKey}.jpg?v=25`;
+      imgEl.src = `images/press_${photoKey}.jpg?v=26`;
       imgEl.alt = `Foto de prensa de ${heroDef ? heroDef.name : facDef.name}`;
     }
     const wrapEl = imgEl ? imgEl.parentElement : null;
