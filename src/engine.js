@@ -510,7 +510,24 @@ window.InkIron = window.InkIron || {};
       if (cmd.playerId === this.localPlayerId) ns.Audio.playBuild();
       this._spawnPuff(pad.x, pad.y, 14, "#ffd24c");
       this._addPopText(pad.x, pad.y - 30, `¡NIVEL ${nextLv}!`, "#ffd24c");
+      if (st.type === "propaganda") {
+        this._triggerPropagandaBroadcast(pad, st.level);
+      }
       return true;
+    }
+
+    _triggerPropagandaBroadcast(pad, level) {
+      const slogans = {
+        1: "📢 ¡A LAS ARMAS, CAMARADAS!",
+        2: "📢 ¡NI UN PASO ATRÁS! ¡FUEGO!",
+        3: "📢 ¡GLORIA ETERNA AL ENGRANAJE!"
+      };
+      this._spawnRing(pad.x, pad.y, "#ffd24c", 95 + level * 35);
+      this._addPopText(pad.x, pad.y - 42, slogans[level] || slogans[1], "#ffd24c");
+      const lc = this.getLocalCommander();
+      if (!lc || dist(pad.x, pad.y, lc.x, lc.y) < 1250 || (pad.structure && pad.structure.team === lc.team)) {
+        ns.Audio.playPropagandaSpeech(level);
+      }
     }
 
     buyUpgrade(cmd, stat) {
@@ -1093,7 +1110,8 @@ window.InkIron = window.InkIron || {};
         for (const u of this.units) {
           if (!u.alive || u.chuteTimer > 0) continue;
           if (dist(u.x, u.y, sec.x, sec.y) <= sec.captureRadius) {
-            const w = u.kind === "commander" ? 1.8 : u.kind === "tank" ? 1.2 : 0.7;
+            let w = u.kind === "commander" ? 1.8 : u.kind === "tank" ? 1.2 : 0.7;
+            if ((u.moralTimer || 0) > 0) w *= 1.30;
             if (u.team === "ally") allyWeight += w;
             else enemyWeight += w;
           }
@@ -1233,7 +1251,16 @@ window.InkIron = window.InkIron || {};
         ns.Audio.playCapture();
         this._addPopText(sec.x, sec.y - 40, `¡SECTOR CAPTURADO! +${bonus} ⚙`, "#ffd24c");
       }
-      this.onNews(`¡${ns.TEAMS[team].name} capturó ${sec.name} (+${bonus} ⚙)!`);
+      if (this.isTactical() && sec.perk) {
+        const perkAlerts = {
+          radio: `📡 ¡RADAR UAV ACTIVADO (${ns.TEAMS[team].name})! Enemigos revelados en minimapa + Apoyos -15%/-25%.`,
+          fuel: `⛽ ¡DEPÓSITO TOMADO (${ns.TEAMS[team].name})! Tanques +25% más rápido y sin sobreprecio.`,
+          industry: `🏭 ¡CENTRO INDUSTRIAL (${ns.TEAMS[team].name})! Generador +35% Bonos.`
+        };
+        this.onNews(perkAlerts[sec.perk] || `¡${ns.TEAMS[team].name} capturó ${sec.name} (+${bonus} ⚙)!`);
+      } else {
+        this.onNews(`¡${ns.TEAMS[team].name} capturó ${sec.name} (+${bonus} ⚙)!`);
+      }
       this._spawnRing(sec.x, sec.y, this.getTeamColor(team), 95);
     }
 
@@ -1456,6 +1483,7 @@ window.InkIron = window.InkIron || {};
         const len = Math.hypot(mx, my);
         let spd = cmd.speed;
         if (cmd.buffTimer > 0) spd *= 1.4;
+        if ((cmd.moralTimer || 0) > 0) spd *= 1 + 0.08 + 0.04 * (cmd.moralLv || 1);
         if (this.blitzTriggered) spd *= 1.18;
         if (cmd.slowTimer > 0) spd *= 0.72;
         if (len > 0.05) {
@@ -1491,6 +1519,8 @@ window.InkIron = window.InkIron || {};
       cmd.reinforceCd = Math.max(0, cmd.reinforceCd - dt);
       cmd.buffTimer = Math.max(0, cmd.buffTimer - dt);
       cmd.slowTimer = Math.max(0, cmd.slowTimer - dt);
+      cmd.moralTimer = Math.max(0, (cmd.moralTimer || 0) - dt);
+      cmd.demoralTimer = Math.max(0, (cmd.demoralTimer || 0) - dt);
       cmd.hitFlash = Math.max(0, cmd.hitFlash - dt * 5);
       cmd.recoil = Math.max(0, cmd.recoil - dt * 16);
       if (cmd.callCds) {
@@ -1566,7 +1596,9 @@ window.InkIron = window.InkIron || {};
         ? (this.difficulty === "easy" ? 0.22 : this.difficulty === "normal" ? 0.08 : 0.02)
         : (isFriendlyBot ? 0.05 : 0);
       const dmgMult = (1 + 0.22 * wLv) * botDmgScale;
-      const rateMult = (cmd.buffTimer > 0 ? 0.68 : 1.0) * (1 - 0.08 * wLv) * botRateScale;
+      const moralRate = (cmd.moralTimer || 0) > 0 ? (1 - 0.16 - 0.05 * (cmd.moralLv || 1)) : 1.0;
+      const demoralRate = (cmd.demoralTimer || 0) > 0 ? 1.15 : 1.0;
+      const rateMult = (cmd.buffTimer > 0 ? 0.68 : 1.0) * (1 - 0.08 * wLv) * botRateScale * moralRate * demoralRate;
       cmd.fireCd = Math.max(0.08, st.fireRate * rateMult);
       cmd.recoil = 1.0;
 
@@ -1763,12 +1795,16 @@ window.InkIron = window.InkIron || {};
         const teamFactories = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "factory").length;
         const teamTurrets = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "turret").length;
         const teamMedbays = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "medbay").length;
+        const teamSnipers = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "sniper").length;
+        const teamProps = this.pads.filter(p => p.structure && p.structure.team === team && p.structure.type === "propaganda").length;
         const capScale = this.teamSize >= 4 ? 2 : 1;
 
         let wantType = null;
         if (teamBarracks < 2 * capScale && cmd.bolts >= this.getStructureCost("barracks", cmd)) wantType = "barracks";
         else if (teamTurrets < 2 * capScale && cmd.bolts >= this.getStructureCost("turret", cmd)) wantType = "turret";
         else if (teamMedbays < 1 && this.isTactical() && cmd.bolts >= this.getStructureCost("medbay", cmd)) wantType = "medbay";
+        else if (teamProps < 1 && cmd.bolts >= this.getStructureCost("propaganda", cmd) && Math.random() < 0.45) wantType = "propaganda";
+        else if (teamSnipers < 1 && cmd.bolts >= this.getStructureCost("sniper", cmd) && Math.random() < 0.45) wantType = "sniper";
         else if (teamFactories < 2 * capScale && cmd.bolts >= this.getStructureCost("factory", cmd)) wantType = "factory";
         else if (cmd.bolts >= this.getStructureCost("artillery", cmd)) wantType = Math.random() < 0.5 ? "artillery" : "factory";
         else if (cmd.bolts >= this.getStructureCost("bunker", cmd)) wantType = Math.random() < 0.5 ? "bunker" : "turret";
@@ -1886,6 +1922,9 @@ window.InkIron = window.InkIron || {};
             st.built = true;
             st.hp = st.maxHp;
             this._spawnPuff(pad.x, pad.y, 12, "#ffd24c");
+            if (st.type === "propaganda") {
+              this._triggerPropagandaBroadcast(pad, st.level);
+            }
           }
           continue;
         }
@@ -1949,6 +1988,61 @@ window.InkIron = window.InkIron || {};
               const ost = op.structure;
               if (ost && ost.built && ost.team === st.team && ost.hp < ost.maxHp && dist(pad.x, pad.y, op.x, op.y) <= mRange) {
                 ost.hp = Math.min(ost.maxHp, ost.hp + 16 * dt);
+              }
+            }
+          }
+        }
+
+        if (st.type === "sniper") {
+          const sRange = st.level >= 3 ? def.lv3Range : st.level === 2 ? def.lv2Range : def.range;
+          const blinded = this._isBlindedBySmoke(pad.x, pad.y, st.team);
+          if (blinded) {
+            st.aiming = 0;
+          } else {
+            // Prioritize enemy Commanders & Infantry/Medics (avoid wasting sniper shots on tanks!)
+            let bestU = null, bestSc = Infinity;
+            for (const u of this.units) {
+              if (!u.alive || u.team === st.team || u.chuteTimer > 0) continue;
+              const d = dist(pad.x, pad.y, u.x, u.y);
+              if (d <= sRange) {
+                const sc = d + (u.kind === "tank" ? 450 : (u.kind === "commander" ? -80 : (u.role === "medic" ? -60 : 0)));
+                if (sc < bestSc) { bestSc = sc; bestU = u; }
+              }
+            }
+            if (bestU && st.actionTimer <= 0.55) {
+              st.turretAngle = angleTo(pad.x, pad.y, bestU.x, bestU.y);
+              st.aiming = 1;
+              if (st.actionTimer <= 0) {
+                st.actionTimer = st.level >= 3 ? def.lv3FireRate : st.level === 2 ? def.lv2FireRate : def.fireRate;
+                st.recoil = 1.2;
+                st.aiming = 0;
+                const dmg = st.level >= 3 ? def.lv3Dmg : st.level === 2 ? def.lv2Dmg : def.dmg;
+                this.projectiles.push({
+                  id: this._id(), team: st.team, ownerCmd: null,
+                  x: pad.x + Math.cos(st.turretAngle) * 24, y: pad.y + Math.sin(st.turretAngle) * 24,
+                  vx: Math.cos(st.turretAngle) * 1180, vy: Math.sin(st.turretAngle) * 1180,
+                  dmg, radius: 4.5, life: (sRange + 80) / 1180, splash: 0,
+                  antiArmor: false, isSniper: true, color: "#f8fafc"
+                });
+                const lc = this.getLocalCommander();
+                if (!lc || dist(pad.x, pad.y, lc.x, lc.y) < 880) ns.Audio.playSniperCrack();
+              }
+            } else {
+              st.aiming = 0;
+            }
+          }
+        }
+
+        if (st.type === "propaganda") {
+          const pRange = st.level >= 3 ? def.lv3Range : st.level === 2 ? def.lv2Range : def.range;
+          for (const u of this.units) {
+            if (!u.alive) continue;
+            if (dist(pad.x, pad.y, u.x, u.y) <= pRange) {
+              if (u.team === st.team) {
+                u.moralTimer = 0.45;
+                u.moralLv = Math.max(u.moralLv || 1, st.level);
+              } else if (st.level >= 2) {
+                u.demoralTimer = 0.45;
               }
             }
           }
@@ -2088,6 +2182,8 @@ window.InkIron = window.InkIron || {};
         u.buffTimer = Math.max(0, u.buffTimer - dt);
         u.slowTimer = Math.max(0, u.slowTimer - dt);
         u.rallyTimer = Math.max(0, u.rallyTimer - dt);
+        u.moralTimer = Math.max(0, (u.moralTimer || 0) - dt);
+        u.demoralTimer = Math.max(0, (u.demoralTimer || 0) - dt);
         if (u.recoil) u.recoil = Math.max(0, u.recoil - dt * 10);
 
         if (u.chuteTimer > 0) { u.chuteTimer -= dt; continue; }
@@ -2124,7 +2220,9 @@ window.InkIron = window.InkIron || {};
           if (dTgt <= u.range) {
             wantStop = u.tankType !== "sherman";
             if (u.fireCd <= 0) {
-              const rateMult = u.buffTimer > 0 ? 0.68 : 1.0;
+              const mRate = (u.moralTimer || 0) > 0 ? (1 - 0.16 - 0.05 * (u.moralLv || 1)) : 1.0;
+              const dmRate = (u.demoralTimer || 0) > 0 ? 1.15 : 1.0;
+              const rateMult = (u.buffTimer > 0 ? 0.68 : 1.0) * mRate * dmRate;
               u.fireCd = u.fireRate * rateMult;
               if (u.kind === "tank") u.recoil = 1.0;
               const bursts = u.burst || 1;
@@ -2263,7 +2361,7 @@ window.InkIron = window.InkIron || {};
                 this._dealAreaDamage(p.x, p.y, p.splash, p.dmg, p.team, p.antiArmor);
                 this._spawnExplosion(p.x, p.y, p.splash * 0.75);
               } else {
-                this._damageUnit(u, p.dmg, p.team, p.ownerCmd, !!p.antiArmor);
+                this._damageUnit(u, p.dmg, p.team, p.ownerCmd, !!p.antiArmor, !!p.isSniper);
                 if (p.applySlow) u.slowTimer = Math.max(u.slowTimer, 1.8);
                 this._spawnPuff(p.x, p.y, 3, "#ffd24c");
               }
@@ -2355,9 +2453,13 @@ window.InkIron = window.InkIron || {};
       return best;
     }
 
-    _damageUnit(u, dmg, attackerTeam, ownerCmd = null, antiArmor = false) {
+    _damageUnit(u, dmg, attackerTeam, ownerCmd = null, antiArmor = false, isSniper = false) {
       let finalDmg = dmg;
-      if (this.isTactical()) {
+      if (isSniper && u.kind === "tank") {
+        // Rock-paper-scissors balance: Sniper Tower bullets bounce off heavy tank armor!
+        finalDmg *= 0.25;
+        if (Math.random() < 0.35) this._addPopText(u.x, u.y - 24, "🛡 REBOTE", "#cbd5e1");
+      } else if (this.isTactical()) {
         if (u.kind === "tank") {
           if (antiArmor) finalDmg *= 1.15;
           else {
@@ -2726,7 +2828,7 @@ window.InkIron = window.InkIron || {};
           pad.structure = {
             type: arr[0], team: arr[1], factionId: arr[2], faction: fac, level: arr[3],
             hp: arr[4], maxHp: arr[5], built: !!arr[6], buildTimer: arr[7], buildTotal: arr[8],
-            turretAngle: arr[9], powered: pad.isGen ? true : pad.sector.powered,
+            turretAngle: arr[9], aiming: arr[10] ? 1 : 0, powered: pad.isGen ? true : pad.sector.powered,
             animPhase: this.time * 6, hitFlash: 0, recoil: 0
           };
         });
@@ -2886,6 +2988,12 @@ window.InkIron = window.InkIron || {};
           } else if (ev.k === "siren") {
             ns.Audio.playSiren();
             this.shake = 10;
+          } else if (ev.k === "prop") {
+            this._spawnRing(ev.x, ev.y, "#ffd24c", 95 + (ev.lv || 1) * 35);
+            if (ev.t) this._addPopText(ev.x, ev.y - 42, ev.t, "#ffd24c");
+            if (near) ns.Audio.playPropagandaSpeech(ev.lv || 1);
+          } else if (ev.k === "sniper") {
+            if (near) ns.Audio.playSniperCrack();
           }
         }
       }

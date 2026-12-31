@@ -287,6 +287,24 @@ window.InkIron = window.InkIron || {};
       range: 215, lv2Range: 265, lv3Range: 320,
       healRate: 18, lv2HealRate: 28, lv3HealRate: 40,
       desc: "Cura tropas/comandantes y repara tanques cercanos. Nv3 también repara edificios."
+    },
+    sniper: {
+      id: "sniper", key: "8", icon: "🗼",
+      name: "Torre de Franco", lv2Name: "Atalaya Mirilla Nv2", lv3Name: "Nido Águila Nv3",
+      cost: 190, upgradeCost: 310, lv3Cost: 560,
+      buildTime: 3.6, hp: 340, lv2Hp: 520, lv3Hp: 760,
+      range: 560, lv2Range: 640, lv3Range: 700,
+      fireRate: 2.4, lv2FireRate: 2.15, lv3FireRate: 1.9,
+      dmg: 62, lv2Dmg: 85, lv3Dmg: 112,
+      desc: "Largo alcance letal vs infantería/médicos (destello de aviso). Débil vs tanques y madera frágil."
+    },
+    propaganda: {
+      id: "propaganda", key: "9", icon: "📢",
+      name: "Est. Propaganda", lv2Name: "Altavoces Fervor Nv2", lv3Name: "Megáfono Supremo Nv3",
+      cost: 175, upgradeCost: 290, lv3Cost: 520,
+      buildTime: 3.4, hp: 380, lv2Hp: 600, lv3Hp: 920,
+      range: 260, lv2Range: 320, lv3Range: 385,
+      desc: "Inspira aliados (+cadencia, velocidad y captura). Nv2+ desmoraliza rivales. Sin arma propia."
     }
   };
 

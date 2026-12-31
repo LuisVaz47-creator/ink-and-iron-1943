@@ -1417,6 +1417,126 @@ window.InkIron = window.InkIron || {};
       // 3. Newspaper front-page spin snap
       this._playPaperSnap(now + 0.10);
     }
+
+    // High-velocity vintage sniper rifle crack with snappy echo!
+    playSniperCrack() {
+      if (this.muted) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const out = this._out();
+      const now = ctx.currentTime;
+
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1100;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      src.connect(hp).connect(g).connect(out);
+      src.start(now); src.stop(now + 0.24);
+
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.11);
+      og.gain.setValueAtTime(0.16, now);
+      og.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(og).connect(out);
+      osc.start(now); osc.stop(now + 0.13);
+    }
+
+    // Hilarious 1943 Megaphone Orator Propaganda Speech — escalates in intensity at Lv1 -> Lv2 -> Lv3!
+    playPropagandaSpeech(level = 1) {
+      if (this.muted) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const out = this._out();
+      const now = ctx.currentTime;
+      const lv = Math.max(1, Math.min(3, level || 1));
+
+      // Megaphone radio feedback chirp at start
+      const fb = ctx.createOscillator();
+      const fbg = ctx.createGain();
+      fb.type = "sine";
+      fb.frequency.setValueAtTime(1650 + lv * 180, now);
+      fb.frequency.linearRampToValueAtTime(1320 + lv * 120, now + 0.09);
+      fbg.gain.setValueAtTime(0.001, now);
+      fbg.gain.linearRampToValueAtTime(0.075, now + 0.02);
+      fbg.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+      fb.connect(fbg).connect(out);
+      fb.start(now); fb.stop(now + 0.12);
+
+      // Fiery Chaplin-style cartoon orator syllables through distorted megaphone bandpass!
+      const patterns = {
+        1: [
+          [0.10, 0.11, 148, 720], [0.23, 0.09, 165, 980], [0.34, 0.15, 196, 1180],
+          [0.54, 0.10, 155, 820], [0.66, 0.18, 220, 1320]
+        ],
+        2: [
+          [0.09, 0.09, 165, 840], [0.19, 0.08, 196, 1080], [0.29, 0.12, 233, 1340],
+          [0.45, 0.09, 185, 920], [0.55, 0.09, 220, 1220], [0.66, 0.12, 261, 1480],
+          [0.82, 0.22, 293, 1640]
+        ],
+        3: [
+          [0.08, 0.08, 185, 920], [0.17, 0.07, 220, 1200], [0.25, 0.08, 261, 1460],
+          [0.35, 0.13, 311, 1720], [0.51, 0.08, 233, 1140], [0.60, 0.08, 277, 1520],
+          [0.69, 0.09, 329, 1780], [0.80, 0.12, 349, 1880], [0.95, 0.28, 392, 2050]
+        ]
+      };
+
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = this._getTubeCurve();
+      const megaBp = ctx.createBiquadFilter();
+      megaBp.type = "bandpass";
+      megaBp.frequency.value = 1350 + lv * 140;
+      megaBp.Q.value = 1.65;
+      const megaGain = ctx.createGain();
+      megaGain.gain.value = 0.22 + lv * 0.05;
+      shaper.connect(megaBp).connect(megaGain).connect(out);
+
+      for (const [off, dur, pitch, formant] of patterns[lv]) {
+        const t = now + off;
+        const osc = ctx.createOscillator();
+        const fFilt = ctx.createBiquadFilter();
+        const sg = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(pitch * 0.94, t);
+        osc.frequency.linearRampToValueAtTime(pitch * (lv === 3 ? 1.16 : 1.08), t + dur * 0.65);
+        osc.frequency.linearRampToValueAtTime(pitch * 0.98, t + dur);
+        fFilt.type = "peaking";
+        fFilt.frequency.value = formant;
+        fFilt.Q.value = 3.2;
+        fFilt.gain.value = 9;
+        sg.gain.setValueAtTime(0.001, t);
+        sg.gain.linearRampToValueAtTime(0.85, t + 0.015);
+        sg.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(fFilt).connect(sg).connect(shaper);
+        osc.start(t); osc.stop(t + dur + 0.02);
+      }
+
+      // Fist-pounding snare + dramatic rally brass chord + crowd cheer roar on Lv2/Lv3!
+      const endOff = lv === 1 ? 0.86 : lv === 2 ? 1.06 : 1.24;
+      this._playWarSnare(0.12 + lv * 0.03, true, endOff - 0.14);
+      this._playCinemaBrass(lv === 3 ? 523.25 : (lv === 2 ? 440.0 : 392.0), 0.36, 0.14 + lv * 0.03, endOff - 0.05);
+      if (lv >= 2) {
+        // Vintage cartoon cheering crowd swell ("¡HURRA!")
+        const crowd = ctx.createBufferSource();
+        crowd.buffer = this.pinkBuffer;
+        const cbp = ctx.createBiquadFilter();
+        cbp.type = "bandpass";
+        cbp.frequency.setValueAtTime(850, now + endOff);
+        cbp.frequency.linearRampToValueAtTime(1450, now + endOff + 0.35);
+        cbp.Q.value = 1.4;
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(0.001, now + endOff);
+        cg.gain.linearRampToValueAtTime(lv === 3 ? 0.22 : 0.14, now + endOff + 0.14);
+        cg.gain.exponentialRampToValueAtTime(0.0008, now + endOff + (lv === 3 ? 0.95 : 0.62));
+        crowd.connect(cbp).connect(cg).connect(out);
+        crowd.start(now + endOff);
+        crowd.stop(now + endOff + 1.0);
+      }
+    }
   }
 
   ns.Audio = new VintageAudio();

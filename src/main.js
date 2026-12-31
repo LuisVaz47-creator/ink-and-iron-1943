@@ -353,7 +353,7 @@
     const photoKey = heroKey || facKey;
     const imgEl = $("end-press-photo");
     if (imgEl) {
-      imgEl.src = `images/press_${photoKey}.jpg?v=27`;
+      imgEl.src = `images/press_${photoKey}.jpg?v=28`;
       imgEl.alt = `Foto de prensa de ${heroDef ? heroDef.name : facDef.name}`;
     }
     const wrapEl = imgEl ? imgEl.parentElement : null;
@@ -790,7 +790,7 @@
       $("radial-sub").textContent = radialPad.sector.powered
         ? "Sector energizado · Elige estructura"
         : "⚠ Pon primero el Generador ⚡ del sector para activarla";
-      ["barracks", "turret", "factory", "bunker", "artillery", "medbay"].forEach((id) => {
+      ["barracks", "turret", "factory", "bunker", "artillery", "medbay", "sniper", "propaganda"].forEach((id) => {
         addBuildOption(grid, ns.STRUCTURES[id], cmd);
       });
     }
@@ -1085,8 +1085,8 @@
       dispatchAction("ult", { tx: input.worldMouseX, ty: input.worldMouseY });
     } else if (e.code === "KeyR") {
       dispatchAction("reinforce");
-    } else if (/^Digit[1-7]$/.test(e.code)) {
-      const keyMap = { Digit1: "generator", Digit2: "barracks", Digit3: "turret", Digit4: "factory", Digit5: "bunker", Digit6: "artillery", Digit7: "medbay" };
+    } else if (/^Digit[1-9]$/.test(e.code)) {
+      const keyMap = { Digit1: "generator", Digit2: "barracks", Digit3: "turret", Digit4: "factory", Digit5: "bunker", Digit6: "artillery", Digit7: "medbay", Digit8: "sniper", Digit9: "propaganda" };
       const targetPad = radialPad || engine.findNearestPlayerPad();
       if (targetPad && !targetPad.structure) {
         dispatchAction("build", { padIdx: targetPad.idx, typeId: keyMap[e.code] });

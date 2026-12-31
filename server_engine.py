@@ -112,6 +112,8 @@ STRUCTURES = {
     "bunker": {"cost": 160, "upgradeCost": 260, "lv3Cost": 480, "buildTime": 3.4, "hp": 940, "lv2Hp": 1480, "lv3Hp": 2250, "armorBonus": 0.30, "range": 320},
     "artillery": {"cost": 340, "upgradeCost": 480, "lv3Cost": 790, "buildTime": 6.0, "hp": 540, "lv2Hp": 860, "lv3Hp": 1320, "range": 1080, "fireRate": 12.5, "dmg": 115},
     "medbay": {"cost": 150, "upgradeCost": 250, "lv3Cost": 460, "buildTime": 3.2, "hp": 520, "lv2Hp": 840, "lv3Hp": 1300, "range": 215, "lv2Range": 265, "lv3Range": 320, "healRate": 18.0, "lv2HealRate": 28.0, "lv3HealRate": 40.0},
+    "sniper": {"cost": 190, "upgradeCost": 310, "lv3Cost": 560, "buildTime": 3.6, "hp": 340, "lv2Hp": 520, "lv3Hp": 760, "range": 560, "lv2Range": 640, "lv3Range": 700, "fireRate": 2.4, "lv2FireRate": 2.15, "lv3FireRate": 1.9, "dmg": 62, "lv2Dmg": 85, "lv3Dmg": 112},
+    "propaganda": {"cost": 175, "upgradeCost": 290, "lv3Cost": 520, "buildTime": 3.4, "hp": 380, "lv2Hp": 600, "lv3Hp": 920, "range": 260, "lv2Range": 320, "lv3Range": 385},
 }
 
 TANKS = {
@@ -626,6 +628,9 @@ class ServerMatchEngine:
         st["hp"] += (new_max - st["maxHp"])
         st["maxHp"] = new_max
         self._push_event("build", pad["x"], pad["y"], t=f"¡NIVEL {next_lv}!")
+        if st["type"] == "propaganda":
+            slogans = {2: "📢 ¡NI UN PASO ATRÁS! ¡FUEGO!", 3: "📢 ¡GLORIA ETERNA AL ENGRANAJE!"}
+            self._push_event("prop", pad["x"], pad["y"], lv=next_lv, t=slogans.get(next_lv, "📢 ¡A LAS ARMAS!"))
         return True
 
     def _repair_pad(self, pad: dict, cmd: dict) -> bool:
@@ -805,6 +810,8 @@ class ServerMatchEngine:
                     continue
                 if dist(u["x"], u["y"], sec["x"], sec["y"]) <= sec["captureRadius"]:
                     w = (1.8 * u["fac"]["captureMult"]) if u["kind"] == "commander" else (1.2 if u["kind"] == "tank" else 0.7)
+                    if u.get("moralTimer", 0.0) > 0:
+                        w *= 1.30
                     if u["team"] == "ally":
                         aw += w
                     else:
@@ -929,7 +936,15 @@ class ServerMatchEngine:
             if p["structure"] and p["structure"]["team"] != team:
                 self._push_event("boom", p["x"], p["y"], r=45)
                 p["structure"] = None
-        self._push_news(f"¡{TEAMS[team]['name']} capturó {sec['name']} (+{bonus} ⚙)!")
+        if self.is_tactical() and sec.get("perk"):
+            perk_msgs = {
+                "radio": f"📡 ¡RADAR UAV ACTIVADO ({TEAMS[team]['name']})! Enemigos revelados en minimapa + Apoyos -15%/-25%.",
+                "fuel": f"⛽ ¡DEPÓSITO TOMADO ({TEAMS[team]['name']})! Tanques +25% más rápido y sin sobreprecio.",
+                "industry": f"🏭 ¡CENTRO INDUSTRIAL ({TEAMS[team]['name']})! Generador +35% Bonos.",
+            }
+            self._push_news(perk_msgs.get(sec["perk"], f"¡{TEAMS[team]['name']} capturó {sec['name']} (+{bonus} ⚙)!"))
+        else:
+            self._push_news(f"¡{TEAMS[team]['name']} capturó {sec['name']} (+{bonus} ⚙)!")
         self._push_event("cap", sec["x"], sec["y"], tm=team, t=f"+{bonus} ⚙")
 
     def _update_supply_drops(self, dt: float):
@@ -1065,6 +1080,8 @@ class ServerMatchEngine:
     def _tick_cmd_timers(self, cmd: dict, dt: float):
         for k in ("fireCd", "dashCd", "dashTimer", "rallyCd", "reinforceCd", "buffTimer", "slowTimer", "stealthTimer"):
             cmd[k] = max(0.0, cmd[k] - dt)
+        cmd["moralTimer"] = max(0.0, cmd.get("moralTimer", 0.0) - dt)
+        cmd["demoralTimer"] = max(0.0, cmd.get("demoralTimer", 0.0) - dt)
         for ck in cmd["callCds"]:
             cmd["callCds"][ck] = max(0.0, cmd["callCds"][ck] - dt)
         if cmd["alive"]:
@@ -1126,7 +1143,8 @@ class ServerMatchEngine:
                         self._damage_unit(u, 45.0 * dt * 10, cmd["team"], cmd)
         else:
             d = math.hypot(mx, my)
-            spd = cmd["speed"] * (1.4 if cmd["buffTimer"] > 0 else 1.0) * (1.18 if self.blitz else 1.0) * (0.72 if cmd["slowTimer"] > 0 else 1.0)
+            moral_spd = (1.0 + 0.08 + 0.04 * cmd.get("moralLv", 1)) if cmd.get("moralTimer", 0.0) > 0 else 1.0
+            spd = cmd["speed"] * (1.4 if cmd["buffTimer"] > 0 else 1.0) * moral_spd * (1.18 if self.blitz else 1.0) * (0.72 if cmd["slowTimer"] > 0 else 1.0)
             if d > 0.05:
                 norm = min(1.0, d)
                 cmd["vx"], cmd["vy"] = (mx / d) * spd * norm, (my / d) * spd * norm
@@ -1189,7 +1207,9 @@ class ServerMatchEngine:
         else:
             bot_dmg, bot_rate, bot_wobble = 1.0, 1.0, 0.0
         dmg_mult = (1.0 + 0.22 * w_lv) * bot_dmg
-        rate_mult = (0.68 if cmd["buffTimer"] > 0 else 1.0) * (1.0 - 0.08 * w_lv) * bot_rate
+        moral_r = (1.0 - 0.16 - 0.05 * cmd.get("moralLv", 1)) if cmd.get("moralTimer", 0.0) > 0 else 1.0
+        demoral_r = 1.15 if cmd.get("demoralTimer", 0.0) > 0 else 1.0
+        rate_mult = (0.68 if cmd["buffTimer"] > 0 else 1.0) * (1.0 - 0.08 * w_lv) * bot_rate * moral_r * demoral_r
         cmd["fireCd"] = max(0.08, fac["fireRate"] * rate_mult)
         for _ in range(fac["bulletCount"]):
             a = cmd["angle"] + (random.random() - 0.5) * (fac["bulletSpread"] + bot_wobble) * 2
@@ -1344,6 +1364,8 @@ class ServerMatchEngine:
             tf = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "factory")
             tt = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "turret")
             tm = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "medbay")
+            ts = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "sniper")
+            tp = sum(1 for p in self.pads if p["structure"] and p["structure"]["team"] == team and p["structure"]["type"] == "propaganda")
             cs = 2 if self.team_size >= 4 else 1
             want = None
             if tb < 2 * cs and cmd["bolts"] >= self._struct_cost("barracks", cmd):
@@ -1352,6 +1374,10 @@ class ServerMatchEngine:
                 want = "turret"
             elif tm < 1 and self.is_tactical() and cmd["bolts"] >= self._struct_cost("medbay", cmd):
                 want = "medbay"
+            elif tp < 1 and cmd["bolts"] >= self._struct_cost("propaganda", cmd) and random.random() < 0.45:
+                want = "propaganda"
+            elif ts < 1 and cmd["bolts"] >= self._struct_cost("sniper", cmd) and random.random() < 0.45:
+                want = "sniper"
             elif tf < 2 * cs and cmd["bolts"] >= self._struct_cost("factory", cmd):
                 want = "factory"
             elif cmd["bolts"] >= self._struct_cost("artillery", cmd):
@@ -1431,6 +1457,8 @@ class ServerMatchEngine:
                 st["hp"] = min(float(st["maxHp"]), st["hp"] + (st["maxHp"] * 0.65 / st["buildTotal"]) * dt)
                 if st["buildTimer"] <= 0:
                     st["built"], st["hp"] = True, float(st["maxHp"])
+                    if st["type"] == "propaganda":
+                        self._push_event("prop", pad["x"], pad["y"], lv=st["level"], t="📢 ¡A LAS ARMAS, CAMARADAS!")
                 continue
             if not st["powered"]:
                 continue
@@ -1489,6 +1517,50 @@ class ServerMatchEngine:
                         ost = op["structure"]
                         if ost and ost["built"] and ost["team"] == st["team"] and ost["hp"] < ost["maxHp"] and dist(pad["x"], pad["y"], op["x"], op["y"]) <= mrng:
                             ost["hp"] = min(float(ost["maxHp"]), ost["hp"] + 16.0 * dt)
+
+            elif st["type"] == "sniper":
+                srng = sdef["lv3Range"] if st["level"] >= 3 else (sdef["lv2Range"] if st["level"] == 2 else sdef["range"])
+                if self._is_blinded(pad["x"], pad["y"], st["team"]):
+                    st["aiming"] = 0
+                else:
+                    best_u, best_sc = None, 1e9
+                    for u in self.units:
+                        if not u["alive"] or u["team"] == st["team"] or u.get("chuteTimer", 0) > 0:
+                            continue
+                        d = dist(pad["x"], pad["y"], u["x"], u["y"])
+                        if d <= srng:
+                            sc = d + (450 if u["kind"] == "tank" else (-80 if u["kind"] == "commander" else (-60 if u.get("role") == "medic" else 0)))
+                            if sc < best_sc:
+                                best_sc, best_u = sc, u
+                    if best_u and st["actionTimer"] <= 0.55:
+                        st["turretAngle"] = angle_to(pad["x"], pad["y"], best_u["x"], best_u["y"])
+                        st["aiming"] = 1
+                        if st["actionTimer"] <= 0:
+                            st["actionTimer"] = sdef["lv3FireRate"] if st["level"] >= 3 else (sdef["lv2FireRate"] if st["level"] == 2 else sdef["fireRate"])
+                            st["aiming"] = 0
+                            dmg = sdef["lv3Dmg"] if st["level"] >= 3 else (sdef["lv2Dmg"] if st["level"] == 2 else sdef["dmg"])
+                            self.projectiles.append({
+                                "team": st["team"], "ownerCmd": None,
+                                "x": pad["x"] + math.cos(st["turretAngle"]) * 24, "y": pad["y"] + math.sin(st["turretAngle"]) * 24,
+                                "vx": math.cos(st["turretAngle"]) * 1180.0, "vy": math.sin(st["turretAngle"]) * 1180.0,
+                                "dmg": float(dmg), "radius": 4.5, "life": (srng + 80.0) / 1180.0, "splash": 0.0,
+                                "antiArmor": False, "isSniper": True, "applySlow": False, "color": "#f8fafc",
+                            })
+                            self._push_event("sniper", pad["x"], pad["y"])
+                    else:
+                        st["aiming"] = 0
+
+            elif st["type"] == "propaganda":
+                prng = sdef["lv3Range"] if st["level"] >= 3 else (sdef["lv2Range"] if st["level"] == 2 else sdef["range"])
+                for u in self.units:
+                    if not u["alive"]:
+                        continue
+                    if dist(pad["x"], pad["y"], u["x"], u["y"]) <= prng:
+                        if u["team"] == st["team"]:
+                            u["moralTimer"] = 0.45
+                            u["moralLv"] = max(u.get("moralLv", 1), st["level"])
+                        elif st["level"] >= 2:
+                            u["demoralTimer"] = 0.45
 
             elif st["type"] == "turret" and st["actionTimer"] <= 0:
                 rng = sdef["lv3Range"] if st["level"] >= 3 else (sdef["lv2Range"] if st["level"] == 2 else sdef["range"])
@@ -1588,6 +1660,8 @@ class ServerMatchEngine:
             alive_units.append(u)
             for k in ("fireCd", "buffTimer", "slowTimer", "rallyTimer"):
                 u[k] = max(0.0, u[k] - dt)
+            u["moralTimer"] = max(0.0, u.get("moralTimer", 0.0) - dt)
+            u["demoralTimer"] = max(0.0, u.get("demoralTimer", 0.0) - dt)
             if u["chuteTimer"] > 0:
                 u["chuteTimer"] -= dt
                 continue
@@ -1616,7 +1690,9 @@ class ServerMatchEngine:
                 if dtgt <= u["range"]:
                     stop = u.get("tankType") != "sherman"
                     if u["fireCd"] <= 0:
-                        u["fireCd"] = u["fireRate"] * (0.68 if u["buffTimer"] > 0 else 1.0)
+                        mr = (1.0 - 0.16 - 0.05 * u.get("moralLv", 1)) if u.get("moralTimer", 0.0) > 0 else 1.0
+                        dmr = 1.15 if u.get("demoralTimer", 0.0) > 0 else 1.0
+                        u["fireCd"] = u["fireRate"] * (0.68 if u["buffTimer"] > 0 else 1.0) * mr * dmr
                         bursts = u.get("burst", 1)
                         for _ in range(bursts):
                             a = aim + (random.random() - 0.5) * (0.24 if bursts > 1 else 0.05)
@@ -1708,7 +1784,7 @@ class ServerMatchEngine:
                             self._deal_area_damage(p["x"], p["y"], p["splash"], p["dmg"], p["team"], p["antiArmor"])
                             self._push_event("boom", p["x"], p["y"], r=int(p["splash"] * 0.75))
                         else:
-                            self._damage_unit(u, p["dmg"], p["team"], p["ownerCmd"], bool(p["antiArmor"]))
+                            self._damage_unit(u, p["dmg"], p["team"], p["ownerCmd"], bool(p["antiArmor"]), bool(p.get("isSniper")))
                             if p["applySlow"]:
                                 u["slowTimer"] = max(u["slowTimer"], 1.8)
                         break
@@ -1772,9 +1848,11 @@ class ServerMatchEngine:
                 best = max(best, 0.45 if st["level"] >= 3 else 0.35)
         return best
 
-    def _damage_unit(self, u: dict, dmg: float, team: str, owner_cmd, anti_armor: bool = False):
+    def _damage_unit(self, u: dict, dmg: float, team: str, owner_cmd, anti_armor: bool = False, is_sniper: bool = False):
         final_dmg = dmg
-        if self.is_tactical():
+        if is_sniper and u["kind"] == "tank":
+            final_dmg *= 0.25
+        elif self.is_tactical():
             if u["kind"] == "tank":
                 final_dmg *= 1.15 if anti_armor else 0.55
             else:
@@ -1999,6 +2077,7 @@ class ServerMatchEngine:
                     p["structure"]["type"], p["structure"]["team"], p["structure"]["factionId"], p["structure"]["level"],
                     round(p["structure"]["hp"]), p["structure"]["maxHp"], 1 if p["structure"]["built"] else 0,
                     round(p["structure"]["buildTimer"], 1), p["structure"]["buildTotal"], round(p["structure"]["turretAngle"], 2),
+                    1 if p["structure"].get("aiming") else 0,
                 ] if p["structure"] else None
                 for p in self.pads
             ]

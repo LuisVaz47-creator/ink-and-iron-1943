@@ -788,6 +788,33 @@ window.InkIron = window.InkIron || {};
         ctx.lineWidth = 2.5;
         ctx.stroke();
 
+        // Tactical Mode: iconic physical landmark props on Special Sectors (Rotating Radar Dish / Fuel Tanks)!
+        if (engine.isTactical && engine.isTactical() && sec.perk) {
+          ctx.save();
+          if (sec.perk === "radio") {
+            ctx.translate(sec.x - 42, sec.y - 10);
+            ctx.strokeStyle = INK; ctx.lineWidth = 2;
+            ctx.fillStyle = "#5c646d";
+            ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.rotate(engine.time * 2.1);
+            // Sweeping green UAV radar wedge
+            ctx.fillStyle = sec.owner === "neutral" ? "rgba(100,116,139,0.18)" : "rgba(34,197,94,0.22)";
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 44, -0.35, 0.35); ctx.closePath(); ctx.fill();
+            // Parabolic dish arc
+            ctx.strokeStyle = "#f2e8cf"; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(4, 0, 9, -1.1, 1.1); ctx.stroke();
+          } else if (sec.perk === "fuel") {
+            ctx.translate(sec.x - 46, sec.y - 8);
+            ctx.strokeStyle = INK; ctx.lineWidth = 2;
+            ctx.fillStyle = "#b45309";
+            ctx.fillRect(-10, -10, 11, 20); ctx.strokeRect(-10, -10, 11, 20);
+            ctx.fillRect(3, -10, 11, 20); ctx.strokeRect(3, -10, 11, 20);
+            ctx.fillStyle = "#ffd86b";
+            ctx.fillRect(-9, -2, 9, 4); ctx.fillRect(4, -2, 9, 4);
+          }
+          ctx.restore();
+        }
+
         const isNight = !!engine.mapDef.isNight;
         ctx.font = "bold 12px 'Courier New', monospace";
         ctx.textAlign = "center";
@@ -1110,6 +1137,88 @@ window.InkIron = window.InkIron || {};
         ctx.fillRect(-3, -9, 6, 18);
         ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
         ctx.strokeRect(-9, -3, 18, 6);
+      } else if (st.type === "sniper") {
+        // WWII Wooden Sniper Watchtower + Sandbag Crow's Nest + Scope Glint Warning Telegraph!
+        if (st.built && st.powered && st.aiming) {
+          const sdef = ns.STRUCTURES.sniper;
+          const sRad = st.level >= 3 ? sdef.lv3Range : st.level === 2 ? sdef.lv2Range : sdef.range;
+          ctx.save();
+          ctx.rotate(st.turretAngle);
+          ctx.strokeStyle = "rgba(220, 38, 38, 0.55)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(sRad, 0); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+        ctx.fillStyle = "rgba(23,21,18,0.24)";
+        ctx.fillRect(-18, -14, 42, 36);
+        // Wooden watchtower frame & cross braces
+        ctx.fillStyle = st.hitFlash > 0.2 ? "#fff8d6" : "#a37b4b";
+        ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+        ctx.fillRect(-19, -19, 38, 38); ctx.strokeRect(-19, -19, 38, 38);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-19, -19); ctx.lineTo(19, 19); ctx.moveTo(19, -19); ctx.lineTo(-19, 19); ctx.stroke();
+        // Elevated sandbagged crow's nest platform
+        ctx.fillStyle = "#c9b385"; ctx.lineWidth = 2.2;
+        ctx.fillRect(-14, -14, 28, 28); ctx.strokeRect(-14, -14, 28, 28);
+        // Rotating long sniper rifle + white telescopic glint when locking on!
+        ctx.save();
+        ctx.rotate(st.turretAngle);
+        const kick = (st.recoil || 0) * 6;
+        ctx.fillStyle = "#2b2824";
+        ctx.fillRect(4 - kick, -2.5, 32, 5); ctx.strokeRect(4 - kick, -2.5, 32, 5);
+        ctx.fillStyle = teamCol;
+        ctx.beginPath(); ctx.arc(0, 0, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (st.aiming) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath(); ctx.arc(16, -4, 4.5 + Math.sin(engine.time * 36) * 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      } else if (st.type === "propaganda") {
+        // 1943 Vintage Megaphone Loudspeaker Tower + Pulsing Morale Waves & Notes!
+        if (st.built && st.powered) {
+          const pdef = ns.STRUCTURES.propaganda;
+          const pRad = st.level >= 3 ? pdef.lv3Range : st.level === 2 ? pdef.lv2Range : pdef.range;
+          const wave = ((engine.time * 85) % pRad);
+          ctx.save();
+          ctx.strokeStyle = `rgba(245, 158, 11, ${Math.max(0.06, 0.34 * (1 - wave / pRad))})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(0, 0, wave, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.28)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.arc(0, 0, pRad, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+        ctx.fillStyle = "rgba(23,21,18,0.22)";
+        ctx.beginPath(); ctx.ellipse(2, 12, 20, 10, 0, 0, Math.PI * 2); ctx.fill();
+        // Octagonal concrete speaker pedestal
+        ctx.fillStyle = st.hitFlash > 0.2 ? "#fff8d6" : "#b8b09c";
+        ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // 3 Flared Vintage Megaphones radiating outward!
+        for (let m = 0; m < 3; m++) {
+          const ma = (Math.PI * 2 * m) / 3 + engine.time * 0.45;
+          ctx.save();
+          ctx.rotate(ma);
+          ctx.fillStyle = m === 0 ? "#ffd24c" : "#e5dec9";
+          ctx.beginPath();
+          ctx.moveTo(4, -3); ctx.lineTo(22, -9); ctx.lineTo(22, 9); ctx.lineTo(4, 3); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = teamCol;
+        ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (st.built && st.powered) {
+          ctx.fillStyle = "#ffd24c"; ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+          ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+          const ny = -20 - ((engine.time * 18) % 14);
+          const nx = Math.sin(engine.time * 4) * 8;
+          ctx.strokeText(st.level >= 2 ? "♫" : "♪", nx, ny);
+          ctx.fillText(st.level >= 2 ? "♫" : "♪", nx, ny);
+        }
       }
 
       ctx.restore();
@@ -1954,6 +2063,20 @@ window.InkIron = window.InkIron || {};
         ctx.strokeRect(hq.x * sx - 5, hq.y * sy - 5, 10, 10);
       }
 
+      const localTeam = engine.getLocalTeam ? engine.getLocalTeam() : "ally";
+      const hasUav = engine.teamHasPerk && engine.teamHasPerk(localTeam, "radio");
+      if (hasUav) {
+        // Live 1943 UAV Green Radar Sweep on Minimap!
+        ctx.save();
+        const rAng = engine.time * 1.8;
+        ctx.translate(mw / 2, mh / 2);
+        ctx.fillStyle = "rgba(34, 197, 94, 0.16)";
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, Math.max(mw, mh), rAng - 0.35, rAng); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "rgba(34, 197, 94, 0.72)"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(rAng) * mw, Math.sin(rAng) * mh); ctx.stroke();
+        ctx.restore();
+      }
+
       for (const u of engine.units) {
         if (!u.alive) continue;
         const isMe = u.kind === "commander" && u.playerId === engine.localPlayerId;
@@ -1962,6 +2085,33 @@ window.InkIron = window.InkIron || {};
         ctx.beginPath();
         ctx.arc(u.x * sx, u.y * sy, r, 0, Math.PI * 2);
         ctx.fill();
+        // UAV highlights enemy Heroes with a pulsing radar ring!
+        if (hasUav && u.team !== localTeam && u.heroId) {
+          ctx.strokeStyle = "#fde047";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(u.x * sx, u.y * sy, 5 + ((engine.time * 10) % 5), 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+
+      if (hasUav) {
+        // UAV reveals enemy Artillery & Sniper Towers with crisp radar dots!
+        for (const p of engine.pads) {
+          const st = p.structure;
+          if (st && st.built && st.team !== localTeam && (st.type === "artillery" || st.type === "sniper")) {
+            ctx.strokeStyle = "#f97316";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(p.x * sx - 3.5, p.y * sy - 3.5, 7, 7);
+          }
+        }
+      }
+
+      if (Array.isArray(engine.convoys)) {
+        for (const cv of engine.convoys) {
+          if (!cv.alive) continue;
+          ctx.fillStyle = "#4ade80";
+          ctx.fillRect(cv.x * sx - 4, cv.y * sy - 4, 8, 8);
+          ctx.strokeStyle = INK; ctx.strokeRect(cv.x * sx - 4, cv.y * sy - 4, 8, 8);
+        }
       }
 
       for (const d of engine.supplyDrops) {
